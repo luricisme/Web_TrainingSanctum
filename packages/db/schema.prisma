@@ -56,6 +56,9 @@ model User {
   /// Story 9.1: { focus, shortBreak, longBreak, longBreakEvery }. A value that
   /// fails the domain schema reads as the defaults.
   pomodoroSettings          Json            @default("{\"focus\": 25, \"shortBreak\": 5, \"longBreak\": 15, \"longBreakEvery\": 4}")
+  /// SHA-256 hex of the user's one personal API key (Settings). The key itself
+  /// is shown once and never stored. `Authorization: Bearer <key>` acts as the user.
+  apiKeyHash                String?         @unique
 
   sessions            Session[]
   accounts            Account[]

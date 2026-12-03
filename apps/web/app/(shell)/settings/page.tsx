@@ -1,6 +1,7 @@
 import { LogoutButton } from "@/app/components/logout-button";
 import { ThemeToggle } from "@/app/components/theme-toggle";
 import { PageHeader } from "../page-header";
+import { ApiKeyControl } from "./api-key";
 import { PomodoroSettingsControl } from "./pomodoro-settings";
 import { StudyDirectionsControl } from "./study-directions";
 
@@ -47,6 +48,19 @@ export default function SettingsPage() {
             </p>
           </div>
           <PomodoroSettingsControl />
+        </section>
+
+        <section className={`${sectionClass} items-start`}>
+          <div className="max-w-md">
+            <h2 className="text-heading-3 text-foreground">
+              API key
+            </h2>
+            <p className="mt-1 text-body-sm text-foreground-secondary">
+              Lets scripts and AI assistants use your account, e.g. to add cards. Send it as{" "}
+              <code>Authorization: Bearer &lt;key&gt;</code>. Admin pages never accept it.
+            </p>
+          </div>
+          <ApiKeyControl />
         </section>
 
         <section className={`${sectionClass} items-center`}>
