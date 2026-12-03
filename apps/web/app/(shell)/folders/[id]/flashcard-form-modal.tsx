@@ -55,10 +55,7 @@ export function FlashcardFormModal({
           const flashcards = existing
             ? current.flashcards.map((f) => (f.id === saved.id ? saved : f))
             : [...current.flashcards, saved];
-          return {
-            ...current,
-            flashcards: flashcards.sort((a, b) => a.name.localeCompare(b.name)),
-          };
+          return { ...current, flashcards };
         }
       );
       void queryClient.invalidateQueries({ queryKey: ["folder", folderId] });

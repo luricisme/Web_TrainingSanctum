@@ -33,6 +33,7 @@ export async function GET(
       isUnsorted: true,
       class: { select: { id: true, name: true, color: true } },
       flashcards: {
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
         select: { id: true, name: true, _count: { select: { cards: true } } },
       },
     },
@@ -42,9 +43,11 @@ export async function GET(
   const data: FolderFlashcardsResponse = {
     folder: { id: folder.id, name: folder.name, isUnsorted: folder.isUnsorted },
     class: folder.class,
-    flashcards: folder.flashcards
-      .map((f) => ({ id: f.id, name: f.name, cardCount: f._count.cards }))
-      .sort((a, b) => a.name.localeCompare(b.name)),
+    flashcards: folder.flashcards.map((f) => ({
+      id: f.id,
+      name: f.name,
+      cardCount: f._count.cards,
+    })),
     isOwner: guard.access.role === "owner",
     ownerName: guard.access.ownerName,
     memberCount: guard.access.members.length,
