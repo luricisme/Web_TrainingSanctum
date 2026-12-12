@@ -11,7 +11,7 @@ const SEGMENTS = [
 
 // Each segment page renders its own switcher, so keyboard navigation remounts it; this carries
 // focus across that remount.
-let refocus = false;
+const REFOCUS_KEY = "planner-switcher-refocus";
 
 /**
  * Planner segment switcher (DESIGN.md components.mode-switcher): a radio group
@@ -29,8 +29,8 @@ export function PlannerSwitcher() {
   const selected = found === -1 ? 0 : found;
 
   useEffect(() => {
-    if (refocus) buttons.current[selected]?.focus();
-    refocus = false;
+    if (sessionStorage.getItem(REFOCUS_KEY)) buttons.current[selected]?.focus();
+    sessionStorage.removeItem(REFOCUS_KEY);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- mount only: a re-render must not steal focus
   }, []);
 
@@ -53,7 +53,7 @@ export function PlannerSwitcher() {
     if (next === null) return;
     event.preventDefault();
     buttons.current[next]?.focus();
-    refocus = next !== selected;
+    if (next !== selected) sessionStorage.setItem(REFOCUS_KEY, "1");
     choose(next);
   };
 
