@@ -168,8 +168,11 @@ export function TasksView() {
         Tasks
       </h2>
 
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+      <div className="text-center">
         <PlannerSwitcher />
+      </div>
+
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
         <div className="flex min-w-0 items-center gap-2">
           <button
             type="button"
@@ -208,9 +211,6 @@ export function TasksView() {
             </button>
           ) : null}
         </div>
-      </div>
-
-      <div className="mt-4 flex justify-end">
         <div className="flex items-center gap-2">
           <button type="button" onClick={() => setCategoriesOpen(true)} className={toolbarSecondary}>
             Categories
