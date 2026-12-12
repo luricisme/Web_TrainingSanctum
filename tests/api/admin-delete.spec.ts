@@ -243,57 +243,63 @@ test.describe("DELETE /api/admin/users/[id]", () => {
     }
   });
 
-  test("the last enabled admin cannot be deleted", async ({ playwright, baseURL }) => {
-    const base = baseURL ?? FALLBACK_BASE;
-    // The actor is an admin flagged disabled directly (its session is still valid), so it does
-    // not count as an enabled admin. Every other admin is flagged for the few statements below
-    // and restored in `finally`.
-    const actor = await account(playwright, base, "admin");
-    const target = await account(playwright, base, "admin");
-    const others = await prisma.user.findMany({
-      where: { role: "admin", disabled: false, id: { notIn: [actor.id, target.id] } },
-      select: { id: true },
-    });
-    let res;
-    try {
-      // Keep the window where other admins are flagged as short as possible: tests run in
-      // parallel and some log in as the shared admin account.
-      await prisma.user.updateMany({
-        where: { id: { in: [actor.id, ...others.map((o) => o.id)] } },
-        data: { disabled: true },
-      });
-      res = await del(actor.request, base, target.id, { email: target.email });
-    } finally {
-      await prisma.user.updateMany({
-        where: { id: { in: others.map((o) => o.id) } },
-        data: { disabled: false },
-      });
-    }
-    try {
-      expect(res.status()).toBe(409);
-      expect((await res.json()).error.code).toBe("LAST_ADMIN");
-      expect(await prisma.user.count({ where: { id: target.id } })).toBe(1);
-      expect(await prisma.session.count({ where: { userId: target.id } })).toBe(1);
-    } finally {
-      await prisma.user.deleteMany({ where: { id: { in: [actor.id, target.id] } } });
-    }
-  });
+  // Both tests depend on the global set of enabled admins (the first flags every other admin
+  // disabled), so running them in parallel makes each see the other's admins.
+  test.describe("admin count", () => {
+    test.describe.configure({ mode: "serial" });
 
-  test("another admin can be deleted while a different enabled admin exists", async ({
-    playwright,
-    baseURL,
-  }) => {
-    const base = baseURL ?? FALLBACK_BASE;
-    const actor = await account(playwright, base, "admin");
-    const target = await account(playwright, base, "admin");
-    try {
-      const res = await del(actor.request, base, target.id, { email: target.email });
-      expect(res.status()).toBe(200);
-      expect(await prisma.user.count({ where: { id: target.id } })).toBe(0);
-      expect(await prisma.user.count({ where: { id: actor.id } })).toBe(1);
-    } finally {
-      await prisma.user.deleteMany({ where: { id: { in: [actor.id, target.id] } } });
-    }
+    test("the last enabled admin cannot be deleted", async ({ playwright, baseURL }) => {
+      const base = baseURL ?? FALLBACK_BASE;
+      // The actor is an admin flagged disabled directly (its session is still valid), so it does
+      // not count as an enabled admin. Every other admin is flagged for the few statements below
+      // and restored in `finally`.
+      const actor = await account(playwright, base, "admin");
+      const target = await account(playwright, base, "admin");
+      const others = await prisma.user.findMany({
+        where: { role: "admin", disabled: false, id: { notIn: [actor.id, target.id] } },
+        select: { id: true },
+      });
+      let res;
+      try {
+        // Keep the window where other admins are flagged as short as possible: tests run in
+        // parallel and some log in as the shared admin account.
+        await prisma.user.updateMany({
+          where: { id: { in: [actor.id, ...others.map((o) => o.id)] } },
+          data: { disabled: true },
+        });
+        res = await del(actor.request, base, target.id, { email: target.email });
+      } finally {
+        await prisma.user.updateMany({
+          where: { id: { in: others.map((o) => o.id) } },
+          data: { disabled: false },
+        });
+      }
+      try {
+        expect(res.status()).toBe(409);
+        expect((await res.json()).error.code).toBe("LAST_ADMIN");
+        expect(await prisma.user.count({ where: { id: target.id } })).toBe(1);
+        expect(await prisma.session.count({ where: { userId: target.id } })).toBe(1);
+      } finally {
+        await prisma.user.deleteMany({ where: { id: { in: [actor.id, target.id] } } });
+      }
+    });
+
+    test("another admin can be deleted while a different enabled admin exists", async ({
+      playwright,
+      baseURL,
+    }) => {
+      const base = baseURL ?? FALLBACK_BASE;
+      const actor = await account(playwright, base, "admin");
+      const target = await account(playwright, base, "admin");
+      try {
+        const res = await del(actor.request, base, target.id, { email: target.email });
+        expect(res.status()).toBe(200);
+        expect(await prisma.user.count({ where: { id: target.id } })).toBe(0);
+        expect(await prisma.user.count({ where: { id: actor.id } })).toBe(1);
+      } finally {
+        await prisma.user.deleteMany({ where: { id: { in: [actor.id, target.id] } } });
+      }
+    });
   });
 
   test("deleting a Member removes their share; deleting an Owner removes the Class for everyone", async ({

@@ -396,7 +396,7 @@ test.describe("/api/classes/:id/folders and /api/folders/:id", () => {
     ).toBe(unsorted.id);
   });
 
-  test("GET /api/folders/:id lists Flashcards with Card counts; 404 for foreign", async ({
+  test("GET /api/folders/:id lists Flashcards (oldest first) with Card counts; 404 for foreign", async ({
     playwright,
     baseURL,
   }) => {
@@ -416,8 +416,8 @@ test.describe("/api/classes/:id/folders and /api/folders/:id", () => {
     expect(
       data.flashcards.map((f: { name: string; cardCount: number }) => [f.name, f.cardCount])
     ).toEqual([
-      ["Apple", 0],
       ["Zebra", 2],
+      ["Apple", 0],
     ]);
     expect(data.cards).toBeUndefined();
 

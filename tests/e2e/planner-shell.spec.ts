@@ -34,23 +34,23 @@ test("Planner opens with Tasks selected and the switcher drives the URL", async 
   // Story 9.3 replaced the placeholder with the real Pomodoro screen (task picker with no ?task).
   await expect(page.getByText("Choose a Task to run its plan.")).toBeVisible();
   await expect(group.getByRole("radio", { name: "Pomodoro" })).toBeChecked();
-  await page.keyboard.press("Home");
-  await page.waitForURL("/planner");
+  // Each segment renders its own switcher, so focus must follow the keyboard across the remount;
+  // waiting for it also keeps the next key from landing before the new switcher exists.
+  const press = async (key: string, url: string, label: string) => {
+    await page.keyboard.press(key);
+    await page.waitForURL(url);
+    await expect(group.getByRole("radio", { name: label })).toBeFocused();
+  };
+  await press("Home", "/planner", "Tasks");
   await expect(group.getByRole("radio", { name: "Tasks" })).toBeChecked();
 
   // The other keys: wrap in both directions, step back, End, and the vertical arrows.
-  await page.keyboard.press("ArrowLeft");
-  await page.waitForURL("/planner/pomodoro");
-  await page.keyboard.press("ArrowRight");
-  await page.waitForURL("/planner");
-  await page.keyboard.press("End");
-  await page.waitForURL("/planner/pomodoro");
-  await page.keyboard.press("ArrowLeft");
-  await page.waitForURL("/planner/calendar");
-  await page.keyboard.press("ArrowUp");
-  await page.waitForURL("/planner");
-  await page.keyboard.press("ArrowDown");
-  await page.waitForURL("/planner/calendar");
+  await press("ArrowLeft", "/planner/pomodoro", "Pomodoro");
+  await press("ArrowRight", "/planner", "Tasks");
+  await press("End", "/planner/pomodoro", "Pomodoro");
+  await press("ArrowLeft", "/planner/calendar", "Calendar");
+  await press("ArrowUp", "/planner", "Tasks");
+  await press("ArrowDown", "/planner/calendar", "Calendar");
 
   // Reload keeps the segment.
   await group.getByRole("radio", { name: "Calendar" }).click();

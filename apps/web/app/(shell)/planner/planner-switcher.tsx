@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, type KeyboardEvent } from "react";
+import { useEffect, useRef, type KeyboardEvent } from "react";
 import { usePathname, useRouter } from "next/navigation";
 
 const SEGMENTS = [
@@ -8,6 +8,10 @@ const SEGMENTS = [
   { href: "/planner/calendar", label: "Calendar" },
   { href: "/planner/pomodoro", label: "Pomodoro" },
 ] as const;
+
+// Each segment page renders its own switcher, so keyboard navigation remounts it; this carries
+// focus across that remount.
+let refocus = false;
 
 /**
  * Planner segment switcher (DESIGN.md components.mode-switcher): a radio group
@@ -23,6 +27,12 @@ export function PlannerSwitcher() {
     (s) => s.href !== "/planner" && (pathname === s.href || pathname.startsWith(`${s.href}/`))
   );
   const selected = found === -1 ? 0 : found;
+
+  useEffect(() => {
+    if (refocus) buttons.current[selected]?.focus();
+    refocus = false;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- mount only: a re-render must not steal focus
+  }, []);
 
   const choose = (index: number) => {
     if (index !== selected) router.push(SEGMENTS[index].href);
@@ -43,6 +53,7 @@ export function PlannerSwitcher() {
     if (next === null) return;
     event.preventDefault();
     buttons.current[next]?.focus();
+    refocus = next !== selected;
     choose(next);
   };
 
