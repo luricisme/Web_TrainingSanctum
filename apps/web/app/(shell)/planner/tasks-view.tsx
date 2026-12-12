@@ -23,6 +23,7 @@ import { RowMenu } from "../classes/row-menu";
 import { CategoriesModal } from "./categories-modal";
 import { DeleteTaskModal } from "./delete-task-modal";
 import { TaskModal } from "./task-modal";
+import { PlannerSwitcher } from "./planner-switcher";
 import { PLANNER_CATEGORIES_KEY } from "./categories-key";
 import {
   PLANNER_OVERDUE_KEY,
@@ -38,7 +39,7 @@ const subscribeNever = () => () => {};
 type TaskDialog = { kind: "add" } | { kind: "edit"; task: TaskSummary } | null;
 
 const arrowClass =
-  "flex size-9 shrink-0 items-center justify-center rounded-full border border-border bg-card text-foreground shadow-low transition-state hover:bg-row-hover focus-ring disabled:cursor-not-allowed disabled:opacity-60";
+  "flex size-10 shrink-0 items-center justify-center rounded-full border border-border bg-card text-foreground shadow-low transition-state hover:bg-row-hover focus-ring disabled:cursor-not-allowed disabled:opacity-60";
 
 // Toolbar-sized pills: the page-level size dwarfs the Task rows.
 const compact = (cls: string) => cls.replace("px-6 py-3 text-body", "px-4 py-2 text-body-sm");
@@ -162,12 +163,13 @@ export function TasksView() {
   }
 
   return (
-    <section aria-labelledby="planner-tasks">
+    <section aria-labelledby="planner-tasks" className="mx-auto max-w-panel">
       <h2 id="planner-tasks" className="sr-only">
         Tasks
       </h2>
 
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+        <PlannerSwitcher />
         <div className="flex min-w-0 items-center gap-2">
           <button
             type="button"
@@ -188,7 +190,7 @@ export function TasksView() {
             <Arrow direction="right" />
           </button>
           <div className="ml-2 flex min-w-0 flex-col">
-            <p className="truncate text-heading-3 text-foreground" aria-live="polite">
+            <p className="truncate text-body font-semibold leading-5 text-foreground" aria-live="polite">
               {day ? (isToday ? "Today" : formatDay(day)) : " "}
             </p>
             {day ? (
@@ -206,6 +208,9 @@ export function TasksView() {
             </button>
           ) : null}
         </div>
+      </div>
+
+      <div className="mt-4 flex justify-end">
         <div className="flex items-center gap-2">
           <button type="button" onClick={() => setCategoriesOpen(true)} className={toolbarSecondary}>
             Categories
