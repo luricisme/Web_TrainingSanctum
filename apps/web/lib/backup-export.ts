@@ -151,6 +151,7 @@ export async function buildBackupExport(userId: string): Promise<BackupExport | 
         startAt: t.startAt ? iso(t.startAt) : null,
         estimateMinutes: t.estimateMinutes,
         done: t.done,
+        inProgress: t.inProgress,
         xpAwardedAt: t.xpAwardedAt ? iso(t.xpAwardedAt) : null,
         loggedMinutes: t.loggedMinutes,
         musicTrack: parseMusicTrack(t.musicTrack),

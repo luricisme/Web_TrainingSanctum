@@ -42,6 +42,11 @@ export async function PATCH(request: Request, { params }: Context): Promise<Resp
   if (input.categoryId !== undefined) data.categoryId = input.categoryId;
   if (input.estimateMinutes !== undefined) data.estimateMinutes = input.estimateMinutes;
   if (input.done === false) data.done = false;
+  if (input.inProgress !== undefined) {
+    data.inProgress = input.inProgress;
+    // Its place in the old column means nothing in the new one: join the end.
+    if (input.inProgress !== existing.inProgress) data.sortOrder = null;
+  }
   if (input.musicTrack !== undefined) data.musicTrack = input.musicTrack ?? Prisma.JsonNull;
   if (input.localDay !== undefined || input.startTime !== undefined) {
     const day = input.localDay ?? existing.localDay.toISOString().slice(0, 10);

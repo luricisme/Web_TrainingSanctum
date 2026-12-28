@@ -6,8 +6,8 @@ import { fail, ok, readJson, validationFailure } from "@/lib/api-response";
 import { taskInclude, toTaskSummary, userTimezone } from "@/lib/planner-tasks";
 
 /**
- * Drag to reorder in Planner -> Tasks: `ids` is the day's open Tasks, top
- * first, and each gets its index as `sortOrder`. Ids that are not the user's
+ * Drag to reorder in Planner -> Tasks: `ids` is one open column of the day's
+ * board, top first, and each gets its index as `sortOrder`. Ids that are not the user's
  * Tasks on that day are refused, so a stale list never reorders another day.
  * Returns the day's Tasks in their new order.
  */

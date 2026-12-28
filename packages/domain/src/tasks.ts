@@ -64,6 +64,7 @@ export const updateTaskSchema = z
     startTime: startTimeSchema.nullable().optional(),
     estimateMinutes: estimateMinutesSchema.optional(),
     done: z.literal(false).optional(),
+    inProgress: z.boolean().optional(),
     musicTrack: musicTrackSchema.nullable().optional(),
   })
   .refine((v) => Object.values(v).some((x) => x !== undefined), {
@@ -72,7 +73,7 @@ export const updateTaskSchema = z
 
 export const taskDayQuerySchema = z.object({ day: localDaySchema });
 
-/** Drag to reorder: a day's open Tasks, top first. */
+/** Drag to reorder: the open Tasks of one column of a day, top first. */
 export const reorderTasksSchema = z.object({
   day: localDaySchema,
   ids: z
@@ -99,8 +100,18 @@ export interface TaskSummary {
   estimateMinutes: number;
   loggedMinutes: number;
   done: boolean;
+  /** Being worked on; ignored while `done`. Read both through `taskStatus`. */
+  inProgress: boolean;
   /** Overrides the Category's track; null inherits it. */
   musicTrack: MusicTrackRef | null;
+}
+
+export type TaskStatus = "TODO" | "IN_PROGRESS" | "DONE";
+
+/** The board column a Task is in: `done` wins over `inProgress`. */
+export function taskStatus(task: Pick<TaskSummary, "done" | "inProgress">): TaskStatus {
+  if (task.done) return "DONE";
+  return task.inProgress ? "IN_PROGRESS" : "TODO";
 }
 
 /** Shape returned by `GET /api/planner/tasks/overdue`. */

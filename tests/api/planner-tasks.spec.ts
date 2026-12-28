@@ -37,6 +37,7 @@ type Task = {
   startTime: string | null;
   estimateMinutes: number;
   done: boolean;
+  inProgress: boolean;
 };
 
 async function add(s: Session, base: string, extra: Record<string, unknown> = {}): Promise<Task> {
@@ -74,7 +75,7 @@ test.describe("/api/planner/tasks", () => {
     const base = baseURL ?? "http://localhost:3100";
     const s = await newUser(playwright, base);
     const t = await add(s, base, { title: "  Read  ", startTime: "09:15" });
-    expect(t).toMatchObject({ title: "Read", localDay: DAY, startTime: "09:15", estimateMinutes: 25, done: false });
+    expect(t).toMatchObject({ title: "Read", localDay: DAY, startTime: "09:15", estimateMinutes: 25, done: false, inProgress: false });
     const list = (await (await s.request.get(`${base}/api/planner/tasks?day=${DAY}`)).json()).data;
     expect(list.map((x: Task) => x.id)).toEqual([t.id]);
     const other = (await (await s.request.get(`${base}/api/planner/tasks?day=2026-11-18`)).json()).data;
@@ -347,7 +348,7 @@ test.describe("/api/planner/tasks overdue", () => {
     const current = await add(s, base, { localDay: today });
     const future = await add(s, base, { localDay: tomorrow });
     const foreign = await add(other, base, { localDay: PAST });
-    await prisma.task.update({ where: { id: timed.id }, data: { loggedMinutes: 30 } });
+    await prisma.task.update({ where: { id: timed.id }, data: { loggedMinutes: 30, inProgress: true } });
 
     expect((await (await s.request.get(`${base}/api/planner/tasks/overdue`)).json()).data).toEqual({ count: 2 });
     const res = await s.request.patch(`${base}/api/planner/tasks/move-overdue`);
@@ -363,13 +364,66 @@ test.describe("/api/planner/tasks overdue", () => {
     expect(day(current.id)).toBe(today);
     expect(day(future.id)).toBe(tomorrow);
     expect(byId[timed.id]!.startAt?.toISOString()).toBe(`${today}T02:30:00.000Z`);
-    expect(byId[timed.id]).toMatchObject({ estimateMinutes: 25, loggedMinutes: 30 });
+    expect(byId[timed.id]).toMatchObject({ estimateMinutes: 25, loggedMinutes: 30, inProgress: true });
     expect(byId[plain.id]!.startAt).toBeNull();
 
     const theirs = await prisma.task.findUniqueOrThrow({ where: { id: foreign.id } });
     expect(theirs.localDay.toISOString().slice(0, 10)).toBe(PAST);
     expect((await (await s.request.get(`${base}/api/planner/tasks/overdue`)).json()).data).toEqual({ count: 0 });
     expect((await (await other.request.get(`${base}/api/planner/tasks/overdue`)).json()).data).toEqual({ count: 1 });
+  });
+});
+
+// The board: `inProgress` beside `done`, which wins.
+test.describe("PATCH /api/planner/tasks/[id] inProgress", () => {
+  const patch = (s: Session, base: string, id: string, data: Record<string, unknown>) =>
+    s.request.patch(`${base}/api/planner/tasks/${id}`, { data });
+
+  test("starting work persists; a change drops the place in the column, a repeat keeps it", async ({
+    playwright,
+    baseURL,
+  }) => {
+    const base = baseURL ?? "http://localhost:3100";
+    const s = await newUser(playwright, base);
+    const t = await add(s, base);
+    const place = async () => (await prisma.task.findUniqueOrThrow({ where: { id: t.id } })).sortOrder;
+    await prisma.task.update({ where: { id: t.id }, data: { sortOrder: 2 } });
+
+    const res = await patch(s, base, t.id, { inProgress: true });
+    expect(res.status()).toBe(200);
+    expect((await res.json()).data).toMatchObject({ inProgress: true, done: false });
+    expect(await place()).toBeNull();
+    const list = (await (await s.request.get(`${base}/api/planner/tasks?day=${DAY}`)).json()).data as Task[];
+    expect(list.map((x) => x.inProgress)).toEqual([true]);
+
+    await prisma.task.update({ where: { id: t.id }, data: { sortOrder: 1 } });
+    await patch(s, base, t.id, { inProgress: true });
+    expect(await place()).toBe(1);
+    expect((await patch(s, base, t.id, { inProgress: "yes" })).status()).toBe(400);
+    const other = await newUser(playwright, base);
+    expect((await patch(other, base, t.id, { inProgress: false })).status()).toBe(404);
+  });
+
+  test("done leaves inProgress alone; reopening keeps or clears it and never awards XP again", async ({
+    playwright,
+    baseURL,
+  }) => {
+    const base = baseURL ?? "http://localhost:3100";
+    const s = await newUser(playwright, base);
+    const t = await add(s, base);
+    await patch(s, base, t.id, { inProgress: true });
+    expect(await markDone(s, base, t.id)).toMatchObject({ done: true, inProgress: true });
+    expect((await (await patch(s, base, t.id, { done: false })).json()).data).toMatchObject({
+      done: false,
+      inProgress: true,
+    });
+    await markDone(s, base, t.id);
+    expect((await (await patch(s, base, t.id, { done: false, inProgress: false })).json()).data).toMatchObject({
+      done: false,
+      inProgress: false,
+    });
+    await markDone(s, base, t.id);
+    expect(await prisma.xpEvent.count({ where: { userId: s.userId, reason: "TASK_DONE" } })).toBe(1);
   });
 });
 
@@ -414,6 +468,27 @@ test.describe("PUT /api/planner/tasks/reorder", () => {
     await s.request.patch(`${base}/api/planner/tasks/${a.id}`, { data: { localDay: DAY } });
     expect((await prisma.task.findUniqueOrThrow({ where: { id: a.id } })).sortOrder).toBeNull();
     expect(await titles()).toEqual(["B", "A", "D", "C"]);
+  });
+
+  test("orders one column and leaves the other's places alone", async ({ playwright, baseURL }) => {
+    const base = baseURL ?? "http://localhost:3100";
+    const s = await newUser(playwright, base);
+    const [a, b, c] = [
+      await add(s, base, { title: "A" }),
+      await add(s, base, { title: "B" }),
+      await add(s, base, { title: "C" }),
+    ];
+    await prisma.task.update({ where: { id: a.id }, data: { sortOrder: 7 } });
+    for (const t of [b, c]) {
+      await s.request.patch(`${base}/api/planner/tasks/${t.id}`, { data: { inProgress: true } });
+    }
+    const res = await s.request.put(`${base}/api/planner/tasks/reorder`, {
+      data: { day: DAY, ids: [c.id, b.id] },
+    });
+    expect(res.status()).toBe(200);
+    const list = (await res.json()).data as Task[];
+    expect(list.filter((t) => t.inProgress).map((t) => t.title)).toEqual(["C", "B"]);
+    expect((await prisma.task.findUniqueOrThrow({ where: { id: a.id } })).sortOrder).toBe(7);
   });
 
   test("refuses ids from another day or another user, and duplicates", async ({ playwright, baseURL }) => {

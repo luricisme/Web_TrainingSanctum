@@ -177,6 +177,12 @@ describe("planner in backups", () => {
     expect(findBackupIssues(parse(withPlanner()))).toEqual([]);
   });
 
+  it("reads a Task without inProgress as not in progress, and keeps a stored one", () => {
+    const f = withPlanner();
+    f.planner.tasks.push({ ...f.planner.tasks[0], id: "pt2", inProgress: true } as (typeof f.planner.tasks)[0]);
+    expect(parse(f).planner!.tasks.map((t) => t.inProgress)).toEqual([false, true]);
+  });
+
   it("flags duplicate planner ids", () => {
     const f = withPlanner();
     f.planner.categories.push({ ...f.planner.categories[0] });

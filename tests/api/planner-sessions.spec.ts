@@ -368,6 +368,53 @@ test.describe("first focus session sets startAt", () => {
     expect((await prisma.task.findUniqueOrThrow({ where: { id } })).startAt).toBeNull();
   });
 
+  test("every FOCUS start moves the Task to In progress; a break or a refused start does not", async ({
+    playwright,
+    baseURL,
+  }) => {
+    const base = baseURL ?? "http://localhost:3100";
+    const s = await newUser(playwright, base);
+    const id = await addTask(s, base, 90);
+    await prisma.task.update({ where: { id }, data: { sortOrder: 0 } });
+    expect((await start(s, base, id, "BREAK")).status()).toBe(409);
+    expect(await taskRow(id)).toMatchObject({ inProgress: false, sortOrder: 0 });
+
+    await startAndEnd(s, base, id, "FOCUS");
+    expect(await taskRow(id)).toMatchObject({ inProgress: true, sortOrder: null });
+
+    // Moved back by hand: a break leaves it there, the next focus (not the first) moves it again.
+    await prisma.task.update({ where: { id }, data: { inProgress: false } });
+    await startAndEnd(s, base, id, "BREAK");
+    expect((await taskRow(id)).inProgress).toBe(false);
+    const { startAt } = await taskRow(id);
+    expect((await start(s, base, id)).status()).toBe(201);
+    expect(await taskRow(id)).toMatchObject({ inProgress: true, startAt });
+
+    // Already in progress: it keeps its place in the column.
+    await prisma.task.update({ where: { id }, data: { sortOrder: 3 } });
+    const running = await prisma.pomodoroSession.findFirstOrThrow({ where: { taskId: id, endedAt: null } });
+    expect((await start(s, base, id)).status()).toBe(409);
+    await s.request.post(`${base}/api/planner/sessions/${running.id}/end`);
+    expect((await start(s, base, id)).status()).toBe(201);
+    expect(await taskRow(id)).toMatchObject({ inProgress: true, sortOrder: 3 });
+  });
+
+  test("a first FOCUS on an In progress Task keeps its place on the same day and drops it on a new one", async ({
+    playwright,
+    baseURL,
+  }) => {
+    const base = baseURL ?? "http://localhost:3100";
+    for (const [offset, sortOrder] of [[0, 2], [-1, null]] as const) {
+      const s = await newUser(playwright, base);
+      const id = await addTask(s, base, 90);
+      const today = new Date().toISOString().slice(0, 10);
+      const localDay = new Date(Date.parse(`${today}T00:00:00.000Z`) + offset * 86_400_000);
+      await prisma.task.update({ where: { id }, data: { inProgress: true, sortOrder: 2, localDay } });
+      expect((await start(s, base, id)).status()).toBe(201);
+      expect(await taskRow(id)).toMatchObject({ inProgress: true, sortOrder });
+    }
+  });
+
   test("a scheduled Task moves to the real start", async ({ playwright, baseURL }) => {
     const base = baseURL ?? "http://localhost:3100";
     const s = await newUser(playwright, base);

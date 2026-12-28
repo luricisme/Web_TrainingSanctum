@@ -230,6 +230,7 @@ export async function POST(request: Request, { params }: Context): Promise<Respo
     startAt: t.startAt ? at(t.startAt) : null,
     estimateMinutes: t.estimateMinutes,
     done: t.done,
+    inProgress: t.inProgress,
     xpAwardedAt: t.xpAwardedAt ? at(t.xpAwardedAt) : null,
     loggedMinutes: t.loggedMinutes,
     musicTrack: t.musicTrack ?? Prisma.JsonNull,

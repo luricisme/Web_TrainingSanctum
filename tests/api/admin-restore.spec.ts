@@ -498,6 +498,7 @@ async function seedPlanner(userId: string) {
       estimateMinutes: 60,
       loggedMinutes: 25,
       done: true,
+      inProgress: true,
       xpAwardedAt: new Date("2026-11-17T09:00:00.000Z"),
       musicTrack: { source: "jamendo", trackId: "222" },
     },
@@ -525,7 +526,7 @@ async function seedPlanner(userId: string) {
 }
 
 test.describe("restore with Planner data", () => {
-  test("an older planner file without musicTrack restores with null", async ({ playwright, baseURL }) => {
+  test("an older planner file without musicTrack or inProgress restores with null and false", async ({ playwright, baseURL }) => {
     const base = baseURL ?? FALLBACK_BASE;
     const admin = await adminSession(playwright, base);
     const user = await seedUser(`restore-nomusic-${randomUUID()}@example.test`);
@@ -534,12 +535,14 @@ test.describe("restore with Planner data", () => {
       const old = await exportOf(admin, base, user.id);
       for (const row of [...old.planner.categories, ...old.planner.tasks]) {
         delete (row as { musicTrack?: unknown }).musicTrack;
+        delete (row as { inProgress?: unknown }).inProgress;
       }
       const res = await post(admin, base, user.id, { confirm: true, backup: old });
       expect(res.status()).toBe(200);
       const after = await exportOf(admin, base, user.id);
       expect(after.planner.categories.map((c) => c.musicTrack)).toEqual([null, null]);
       expect(after.planner.tasks.map((t) => t.musicTrack)).toEqual([null]);
+      expect(after.planner.tasks.map((t) => t.inProgress)).toEqual([false]);
     } finally {
       await prisma.user.deleteMany({ where: { id: user.id } });
     }
@@ -575,6 +578,7 @@ test.describe("restore with Planner data", () => {
         ["Home", null],
       ]);
       expect(after.planner.tasks.map((t) => t.musicTrack)).toEqual([{ source: "jamendo", trackId: "222" }]);
+      expect(after.planner.tasks.map((t) => t.inProgress)).toEqual([true]);
       const oldIds = new Set([
         ...before.planner.categories.map((c) => c.id),
         ...before.planner.tasks.map((t) => t.id),

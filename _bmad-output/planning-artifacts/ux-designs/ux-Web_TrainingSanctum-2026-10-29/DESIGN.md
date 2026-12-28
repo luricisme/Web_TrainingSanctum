@@ -281,6 +281,22 @@ components:
     line: '{colors.divider}'
     hour-label: '{typography.caption}'
     now-line: '{colors.accent}'
+  task-board:
+    status: 'built (2026-12-28)'
+    column-fill: 'To do {colors.tint-sky}, In progress {colors.tint-butter}, Done {colors.tint-mint}, each with its border'
+    column-radius: '{rounded.lg}'
+    heading: '{typography.body-small} semibold {colors.text}'
+    count: '{typography.mono} at caption size, {colors.text-secondary}'
+    move-states: 'the target column gets a 1px {colors.text} outline; the drop place is a dashed 2px {colors.border} line'
+  task-card:
+    status: 'built (2026-12-28)'
+    background: '{colors.card}'
+    border: '{colors.divider}'
+    radius: '{rounded.md}'
+    category-chip: '{colors.tint-*}, {rounded.full}'
+    over-foreground: '{colors.warning}'
+    done-foreground: '{colors.text-tertiary}, struck through'
+    lifted: '{elevation.low} and the accent focus-style ring'
   music-player:
     status: 'not built (Epic 11)'
     background: '{colors.card}'
@@ -309,7 +325,7 @@ Training Sanctum is a personal spaced-repetition tool for advanced English vocab
 
 Structure still follows **Quizlet** (the hierarchy browsing, flashcard anatomy, progress counter, list-and-menu patterns) without its gamification or social layer, and the **section bullet** from spy-family.net survives as a small dot. The cultivation system (FR-12) is the one accepted progression mechanic and stays visually quiet.
 
-Colour is used in two ways, and only these two. The **accent** is monochrome ink (paper in dark mode) and marks the one actionable thing per screen. **Pastel tints** carry identity: each Class has one of five tints, and its Folders and Flashcards inherit it, so a tile's colour tells you where you are. The grade pills reuse the tints by role.
+Colour is used in two ways, and only these two. The **accent** is monochrome ink (paper in dark mode) and marks the one actionable thing per screen. **Pastel tints** carry identity: each Class has one of five tints, and its Folders and Flashcards inherit it, so a tile's colour tells you where you are. The grade pills and the Task board columns reuse the tints by role.
 
 The only illustration in the product is the **realm avatar**, a cultivator that gets more striking with every realm. Everything else stays free of illustration, character art and decorative pattern. Light is the default theme; dark is a toggle.
 
@@ -322,7 +338,7 @@ All values are in the frontmatter, light first (default), `-dark` variants besid
 - **Content panel** (`{colors.bg}`) — the inset light panel all screens render in. **Card** (`{colors.card}`) is white (light) or one step lifted (dark): review card, modals, Settings cards, secondary buttons. **Elevated** (`{colors.elevated}`) is the switcher track, manual rows, hover chips and loading skeletons.
 - **Text** — `{colors.text}` for reading, `{colors.text-secondary}` for supporting copy, `{colors.text-tertiary}` for metadata and hints.
 - **Accent** — `{colors.accent}` is ink (#15161c) in light and paper (#f1f2f6) in dark; `{colors.on-accent}` is the text on it. Hover is `{colors.accent-hover}`. Primary buttons, the selected option of a switcher, the section bullet, the XP bar fill, a claimed quest's checkbox, the input focus border and the revealed answer on the review card (text) use it. Because the accent is now ink or paper, the answer text reads almost the same as `{colors.text}`; it is kept as an accent role so the answer stays the one emphasised line.
-- **Tints** — five pastel surfaces, each with a border: lavender, sky, mint, butter, rose. Text on a tint is `{colors.text}` or `{colors.text-secondary}`, never an accent. In dark mode the tints are deep, desaturated versions of the same hues. Tints are assigned to Classes (see Components, tint tile), to the four grades, and to Task Categories (Planner, Sprint Change 2026-11-16: a Category's tint fills its Task chips, plan-strip focus pills and calendar blocks); they have no other use.
+- **Tints** — five pastel surfaces, each with a border: lavender, sky, mint, butter, rose. Text on a tint is `{colors.text}` or `{colors.text-secondary}`, never an accent. In dark mode the tints are deep, desaturated versions of the same hues. Tints are assigned to Classes (see Components, tint tile), to the four grades, and to Task Categories (Planner, Sprint Change 2026-11-16: a Category's tint fills its Task chips, plan-strip focus pills and calendar blocks), and to the three Task board columns (2026-12-28); they have no other use.
 - **Semantic** — success, warning, error, info. Error is for destructive actions and form errors. The "Again" grade is **no longer error-coloured**; it is the rose tint.
 - **Borders** — `{colors.border}` for inputs and outlines, `{colors.divider}` for hairlines on cards. `{colors.border}` is the 3:1 UI-boundary token (see Accessibility): use it only on `{colors.bg}` or `{colors.card}`, never decoratively. It is also the track of the 4px XP bar on the Empty due-queue state, where it now reads at 3:1 against the panel; the accent fill stays clearly distinct from it.
 
@@ -340,7 +356,7 @@ Any new token must be checked against `{colors.card}`, `{colors.bg}` and, where 
 - **Met: running calendar block text (Story 10.3, measured 2026-11-18).** Text on the tint under the 25% accent fill — dark: lavender 5.6, sky 5.4, mint 5.3, butter 5.3, rose 5.8; light: lavender 7.9, sky 8.4, mint 8.8, butter 9.2, rose 8.1 (every pair meets AA 4.5:1); text-secondary falls to 3.1–4.3 there, so running blocks use `{colors.text}` for all their text.
 - **Met: calendar conflict border (Story 10.1, measured 2026-11-18).** `{colors.error}` as the 2px non-text border of a conflicting calendar block, against the tint fill it borders: light lavender 3.98, sky 4.25, mint 4.45, butter 4.68, rose 4.05; dark lavender 4.60, sky 4.34, mint 4.29, butter 4.25, rose 4.69. Against the `{colors.card}` it sits on: 5.43 (light) and 5.46 (dark). Every pair meets 3:1. The "Conflict" caption is still always present, so no information depends on the border alone.
 - **Met: token contrast test (Story 5.5, `tests/a11y/contrast.test.ts`, 2026-11-19).** Parses `globals.css` and asserts, in both themes: text and text-secondary at 4.5:1 on bg, card and all five tints; text-tertiary at 4.5:1 on bg and card; on-accent/accent, on-frame/frame, on-frame-muted/frame and on-frame/frame-raised at 4.5:1; success, warning, error and info at 4.5:1 on bg and card; `{colors.border}` at 3:1 on bg and card; error at 3:1 on each tint (calendar conflict border). All pass with no token change. Not asserted, still accepted as above: tile and card edges, XP ring track.
-- **Exception: calendar block cursor (Story 5.5).** Draggable calendar blocks keep `grab` / `grabbing`; every other clickable element takes `pointer` (disabled: `not-allowed`) from the base style in `globals.css`. Native checkbox, radio-label and range controls keep an explicit `cursor-pointer` because they are not covered by the base selectors.
+- **Exception: drag cursors (Story 5.5; board added 2026-12-28).** Draggable calendar blocks and the drag handle of a Task card keep `grab` / `grabbing`; every other clickable element takes `pointer` (disabled: `not-allowed`) from the base style in `globals.css`. Native checkbox, radio-label and range controls keep an explicit `cursor-pointer` because they are not covered by the base selectors.
 
 ## Typography
 
@@ -421,6 +437,7 @@ Hover on a tile or card draws a darker border; nothing scales or lifts.
 - **Plan strip** (`components.plan-strip`) — *built (Story 9.3).* One pill per session of the Pomodoro plan: focus pills in the Task's Category tint with the minutes in mono, break pills on `{colors.elevated}`; the current pill `{colors.text}`-bordered, done pills ticked, overrun pills marked "+". Read-only. Behaviour in EXPERIENCE.md.
 - **Countdown** (`components.countdown`) — *built (Story 9.3).* The remaining time of the current session in `{typography.mono}` at display size, `{colors.text}`; `{colors.warning}` once the Task is over its estimate. No ring, no animation — the XP ring in the app bar stays the only ring.
 - **Calendar block and grid** (`components.calendar-block`, `components.calendar-grid`) — *built (Stories 10.1, 10.2, 10.3).* Blocks take the Category tint with its border, `{rounded.sm}`, title and minutes in `{colors.text}`; done blocks at 0.5 opacity; a conflict draws a 2px `{colors.error}` border and a "Conflict" caption on both blocks, placed side by side; a running session fills the block from the top in `{colors.accent}` at 25% opacity with a 2px `{colors.accent}` leading edge at the fill's lower edge, on every segment of a block that crosses midnight (logged minutes plus elapsed, over the block length; behind the text, which stays `{colors.text}`) and adds a "Running" caption, so the fill is never the only cue. The grid draws hour lines in `{colors.divider}`, hour labels in `{typography.caption}`, and a 2px now-line in the accent. The unscheduled tray above each column holds tint chips (`{rounded.full}`).
+- **Task board and card** (`components.task-board`, `components.task-card`) — *built (2026-12-28).* Three columns with `{rounded.lg}`, each a tint with its border: To do sky, In progress butter, Done mint (user decision, 2026-12-28); side by side above 1024px and stacked below; each is headed by its name and a mono count, so the tint is never the only cue. Cards are flat `{colors.card}` surfaces with a hairline and `{rounded.md}`, no resting shadow: drag handle, checkbox, title in `{typography.body}` and "…" menu, then the Category tint chip with the time and minutes in mono at the end. Done cards are `{colors.text-tertiary}` and struck through. Dragging follows the calendar's move states: the lifted card takes `{elevation.low}` and the accent ring, the target column gets a `{colors.text}` outline (its fill is taken by the tint), and a dashed `{colors.border}` line marks the place. A failed save shows one `{colors.error}`-bordered line above the board.
 - **Music player** (`components.music-player`) — *not built (Epic 11).* A `surface-card` strip under the countdown: title · artist · licence link in `{typography.body-small}`, a pause button and a volume slider. No artwork, no playlist.
 - **Bell** (`components.bell`) — *not built (Epic 12, Sprint Change 2026-11-17).* A round icon button at the app bar's right, before the Realm badge, in `{colors.on-frame}` with a mono count chip (`on-frame` on `frame-raised`) when > 0; below 640px it sits top-right of the content panel in `{colors.text}` with the chip in `{colors.on-accent}` on `{colors.accent}`. Opens an anchored popover on the card surface with `{elevation.medium}` and no scrim. Hidden in focus mode.
 - **Shared Class tile** (`components.shared-label`) — *not built (Epic 12).* The Owner's tint; "{Owner}'s" in `{typography.caption}` `{colors.text-secondary}` under the name; never a different border or icon — the label is the cue.
@@ -431,7 +448,7 @@ Hover on a tile or card draws a darker border; nothing scales or lifts.
 | Do | Don't |
 |---|---|
 | Use `{colors.accent}` for exactly one actionable thing per screen | Spread the accent across multiple simultaneous elements |
-| Use a tint only for a Class's identity (and its descendants) and for the four grades | Use tints as decoration or as status colours |
+| Use a tint only for a Class's identity (and its descendants), a Task Category, the four grades and the three Task board columns | Use tints as decoration or as status colours anywhere else |
 | Put `{colors.text}` or `{colors.text-secondary}` on tints | Put accent or tint-coloured text on a tint |
 | Keep the four grade pills the same size and weight | Size the grades so one looks "lesser" |
 | Keep the review card's bounds fixed before and after flip | Resize or reflow the card on reveal |

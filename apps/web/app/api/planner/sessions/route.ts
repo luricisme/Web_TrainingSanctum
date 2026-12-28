@@ -56,11 +56,21 @@ export async function POST(request: Request): Promise<Response> {
       const created = await tx.pomodoroSession.create({
         data: { userId, taskId, kind, plannedMinutes: plan.plannedMinutes, startedAt, overrun },
       });
-      // spec-10-3: the first focus session anchors the Task's block at the real start.
-      if (kind === "FOCUS" && task.sessions.length === 0) {
+      if (kind === "FOCUS") {
+        // spec-10-3: the first focus session anchors the Task's block at the real start.
+        const anchor =
+          task.sessions.length === 0
+            ? { startAt: startedAt, localDay: toLocalDate(startedAt, user.timezone) }
+            : null;
+        const sameDay = !anchor || anchor.localDay.getTime() === task.localDay.getTime();
         await tx.task.update({
           where: { id: taskId },
-          data: { startAt: startedAt, localDay: toLocalDate(startedAt, user.timezone) },
+          data: {
+            // Working on it: the card moves to In progress. Its place means nothing in a new column or day.
+            inProgress: true,
+            ...(task.inProgress && sameDay ? {} : { sortOrder: null }),
+            ...anchor,
+          },
         });
       }
       return created;
