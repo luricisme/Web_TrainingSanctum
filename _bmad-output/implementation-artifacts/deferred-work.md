@@ -239,3 +239,15 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-reset-flashcard-deck.md`
   summary: Add "reset deck" to the Modal uses listed in DESIGN.md Components and the matching wording in EXPERIENCE.md.
   evidence: Design review found the new Reset deck modal outside the documented list ("deletions, move-flashcard, restore and admin user actions"); documentation only, no styling violation.
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-planner-kanban-board.md`
+  summary: Refresh the Calendar week and the Pomodoro task when a Task changes status in Planner -> Tasks.
+  evidence: The board invalidates neither `["planner-week"]` nor `["planner-task"]`, so for up to 15 s after a move those screens can show the old status. The old checkbox had the same gap.
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-planner-kanban-board.md`
+  summary: Add an e2e test that scrolls the page while a board card is being dragged.
+  evidence: `moveDrag` measures from the board so a scroll does not shift the drop target, but no test scrolls between pointer down and up.
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-planner-kanban-board.md`
+  summary: Stop `tests/api/admin-disable.spec.ts` from breaking other API specs that run in parallel.
+  evidence: Its "last enabled admin" test disables every other admin, including the shared one, so parallel logins fail at random (3 failures in a full run; both affected files pass with `--workers=1`). The file is unchanged by this story.

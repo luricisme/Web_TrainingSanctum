@@ -13,6 +13,7 @@ import {
   pomodoroScreenPlan,
   type SessionSummary,
   startSessionSchema,
+  taskStatus,
   plannerXp,
   pomodoroSettingsSchema,
   remainingMinutes,
@@ -167,6 +168,15 @@ describe("task day and order (spec-8-3)", () => {
     ];
     list.sort(compareTasks);
     expect(list.map((x) => x.title)).toEqual(["first", "second", "new timed", "done"]);
+  });
+});
+
+describe("taskStatus (planner board)", () => {
+  it("done wins over inProgress, which wins over to do", () => {
+    expect(taskStatus({ done: false, inProgress: false })).toBe("TODO");
+    expect(taskStatus({ done: false, inProgress: true })).toBe("IN_PROGRESS");
+    expect(taskStatus({ done: true, inProgress: false })).toBe("DONE");
+    expect(taskStatus({ done: true, inProgress: true })).toBe("DONE");
   });
 });
 

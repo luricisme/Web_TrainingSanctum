@@ -35,6 +35,7 @@ export function toTaskSummary(row: TaskRow, timeZone: string): TaskSummary {
     estimateMinutes: row.estimateMinutes,
     loggedMinutes: row.loggedMinutes,
     done: row.done,
+    inProgress: row.inProgress,
     musicTrack: parseMusicTrack(row.musicTrack),
   };
 }

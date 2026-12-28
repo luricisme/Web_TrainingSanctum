@@ -366,3 +366,369 @@ test("drag a task by its handle to change its priority; arrow keys move it too",
   await expect(page.getByRole("status").filter({ hasText: "Third moved to position 2 of 3." })).toBeAttached();
   await shoot(page, "planner-tasks-reordered");
 });
+
+/** Today's Tasks for the signed-in user, in this order. */
+async function seedBoard(
+  page: Page,
+  tasks: {
+    title: string;
+    done?: boolean;
+    inProgress?: boolean;
+    loggedMinutes?: number;
+    startAt?: Date;
+    sortOrder?: number;
+  }[],
+  dayOffset = 0
+) {
+  const email = await register(page);
+  const user = await prisma.user.findUniqueOrThrow({ where: { email } });
+  const today = await page.evaluate(() => {
+    const d = new Date();
+    const pad = (n: number) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  });
+  const categories = [
+    await prisma.taskCategory.create({ data: { userId: user.id, name: "Study", color: "SKY" } }),
+    await prisma.taskCategory.create({ data: { userId: user.id, name: "Work", color: "BUTTER" } }),
+  ];
+  for (const [i, task] of tasks.entries()) {
+    await prisma.task.create({
+      data: {
+        userId: user.id,
+        categoryId: categories[i % 2]!.id,
+        localDay: new Date(Date.parse(`${today}T00:00:00.000Z`) + dayOffset * 86_400_000),
+        estimateMinutes: 25 * ((i % 3) + 1),
+        createdAt: new Date(Date.now() - (tasks.length - i) * 60_000),
+        ...task,
+      },
+    });
+  }
+  return {
+    row: (title: string) => prisma.task.findFirstOrThrow({ where: { userId: user.id, title } }),
+    awards: () => prisma.xpEvent.count({ where: { userId: user.id, reason: "TASK_DONE" } }),
+  };
+}
+
+const column = (page: Page, name: string) => page.getByRole("region", { name, exact: true });
+const cards = (page: Page, name: string) => () =>
+  column(page, name).getByRole("listitem").locator("p").allTextContents();
+
+/** Picks a card up by its handle and carries the pointer to a point, without letting go. */
+async function carry(page: Page, title: string, to: { x: number; y: number }) {
+  const from = (await page.getByRole("button", { name: `Reorder ${title}` }).boundingBox())!;
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(to.x, to.y, { steps: 8 });
+}
+
+const noOverflow = async (page: Page) =>
+  expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);
+
+const BOARD = [
+  { title: "Read chapter 3 of the IELTS grammar guide and note every conditional" },
+  { title: "Reply to the design review" },
+  { title: "Mock listening test", loggedMinutes: 90, inProgress: true },
+  { title: "Write the release notes", inProgress: true },
+  { title: "Water the plants", done: true, loggedMinutes: 25 },
+];
+
+test("board: each task is in one column with counts; at 390px every move works from the menu", async ({ page }) => {
+  const db = await seedBoard(page, BOARD);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/planner");
+  await expect.poll(cards(page, "To do")).toEqual([BOARD[0]!.title, BOARD[1]!.title]);
+  expect(await cards(page, "In progress")()).toEqual([BOARD[2]!.title, BOARD[3]!.title]);
+  expect(await cards(page, "Done")()).toEqual([BOARD[4]!.title]);
+  await expect(column(page, "To do")).toContainText("2 tasks");
+  await expect(column(page, "Done")).toContainText("1 task");
+  await shoot(page, "planner-board-1280");
+  for (const width of [1024, 768]) {
+    await page.setViewportSize({ width, height: 1024 });
+    await noOverflow(page);
+    await shoot(page, `planner-board-${width}`);
+  }
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await noOverflow(page);
+  const tops = await Promise.all(
+    ["To do", "In progress", "Done"].map(async (name) => (await column(page, name).boundingBox())!)
+  );
+  expect(tops[0]!.y + tops[0]!.height).toBeLessThan(tops[1]!.y);
+  expect(tops[1]!.y + tops[1]!.height).toBeLessThan(tops[2]!.y);
+  await shoot(page, "planner-board-390");
+
+  const title = "Reply to the design review";
+  const options = page.getByRole("button", { name: `Options for ${title}` });
+  await options.click();
+  await expect(page.getByRole("menuitem")).toHaveText([
+    "Edit",
+    "Start pomodoro",
+    "Move to In progress",
+    "Move to Done",
+    "Delete",
+  ]);
+  await shoot(page, "planner-board-menu-390");
+  for (const to of ["In progress", "Done", "To do"]) {
+    if (to !== "In progress") await options.click();
+    await page.getByRole("menuitem", { name: `Move to ${to}` }).click();
+    await expect(column(page, to).getByText(title)).toBeVisible();
+    await expect(options).toBeFocused();
+    await expect(page.getByRole("status").filter({ hasText: `${title} moved to ${to}.` })).toBeAttached();
+  }
+  await expect.poll(async () => (await db.row(title)).done).toBe(false);
+  expect(await db.awards()).toBe(1);
+});
+
+test("keyboard: Left and Right change the column, keep focus, announce and persist", async ({ page }) => {
+  const db = await seedBoard(page, [{ title: "First" }, { title: "Second" }]);
+  await page.goto("/planner");
+  const handle = page.getByRole("button", { name: "Reorder First" });
+  await handle.focus();
+  await page.keyboard.press("ArrowLeft"); // Already in the first column.
+  // A held key (the second `down` is a repeat) stops after one column.
+  await page.keyboard.down("ArrowRight");
+  await page.keyboard.down("ArrowRight");
+  await page.keyboard.up("ArrowRight");
+  await expect.poll(cards(page, "In progress")).toEqual(["First"]);
+  await expect(handle).toBeFocused();
+  await expect(page.getByRole("status").filter({ hasText: "First moved to In progress." })).toBeAttached();
+  await expect.poll(async () => (await db.row("First")).inProgress).toBe(true);
+  await page.reload();
+  await expect.poll(cards(page, "In progress")).toEqual(["First"]);
+  expect(await db.awards()).toBe(0);
+
+  // Two quick presses are saved in order.
+  await handle.focus();
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowLeft");
+  await expect(handle).toBeFocused();
+  await expect.poll(db.awards).toBe(1);
+  await expect.poll(async () => (await db.row("First")).done).toBe(false);
+  expect(await cards(page, "In progress")()).toEqual(["First"]);
+  await expect(handle).toBeFocused();
+});
+
+test("checkbox: an in-progress task ticked then unticked returns to In progress", async ({ page }) => {
+  const db = await seedBoard(page, [{ title: "Other" }, { title: "Working", inProgress: true }]);
+  await page.goto("/planner");
+  const box = page.getByRole("checkbox", { name: /^Mark Working/ });
+  await box.check();
+  await expect.poll(cards(page, "Done")).toEqual(["Working"]);
+  await expect(box).toBeFocused();
+  await expect.poll(async () => (await db.row("Working")).done).toBe(true);
+  await box.uncheck();
+  await expect.poll(cards(page, "In progress")).toEqual(["Working"]);
+  await expect.poll(async () => (await db.row("Working")).done).toBe(false);
+  expect(await db.awards()).toBe(1);
+});
+
+test("a card moved without a position is last, and stays last once saved", async ({ page }) => {
+  const db = await seedBoard(page, [
+    { title: "Reopened", inProgress: true, sortOrder: 0 },
+    { title: "Untimed", inProgress: true, sortOrder: 1 },
+    { title: "Timed", startAt: new Date() },
+  ]);
+  await page.goto("/planner");
+  const box = page.getByRole("checkbox", { name: /^Mark Reopened/ });
+  await box.check();
+  await expect.poll(async () => (await db.row("Reopened")).done).toBe(true);
+  await box.uncheck();
+  await expect.poll(cards(page, "In progress")).toEqual(["Untimed", "Reopened"]);
+  await page.getByRole("button", { name: "Reorder Timed" }).focus();
+  await page.keyboard.press("ArrowRight");
+  const order = ["Untimed", "Reopened", "Timed"];
+  await expect.poll(cards(page, "In progress")).toEqual(order);
+  await expect
+    .poll(() => Promise.all(order.map(async (title) => (await db.row(title)).sortOrder)))
+    .toEqual([0, 1, 2]);
+  await page.waitForLoadState("networkidle");
+  expect(await cards(page, "In progress")()).toEqual(order);
+  await page.reload();
+  await expect.poll(cards(page, "In progress")).toEqual(order);
+});
+
+test("the board holds the latest move while its save is pending, on its own day", async ({ page }) => {
+  const db = await seedBoard(page, [{ title: "First" }, { title: "Second" }]);
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/api/planner/tasks/*/done", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto("/planner");
+  await page.getByRole("button", { name: "Reorder First" }).focus();
+  const second = page.waitForRequest("**/api/planner/tasks/*/done");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowRight");
+  // Saves run in order, so the second request means the first response has arrived.
+  await second;
+  expect((await db.row("First")).inProgress).toBe(true);
+  await page.waitForTimeout(200);
+  expect(await cards(page, "Done")()).toEqual(["First"]);
+
+  await page.getByRole("button", { name: "Next day" }).click();
+  await expect(page.getByText(/Nothing planned for/)).toBeVisible();
+  await expect(page.getByText("First", { exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Previous day" }).click();
+  await expect.poll(cards(page, "Done")).toEqual(["First"]);
+
+  release();
+  await expect.poll(db.awards).toBe(1);
+  expect(await cards(page, "Done")()).toEqual(["First"]);
+});
+
+test("a queued move still saves the status when the card's earlier save failed", async ({ page }) => {
+  const db = await seedBoard(page, [{ title: "Loose" }, { title: "One", inProgress: true }]);
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.goto("/planner");
+  const { id } = await db.row("Loose");
+  await page.route(
+    `**/api/planner/tasks/${id}`,
+    async (route) => {
+      await held;
+      await route.fulfill({ status: 500, json: { error: { code: "INTERNAL", message: "x" } } });
+    },
+    { times: 1 }
+  );
+  await page.getByRole("button", { name: "Reorder Loose" }).focus();
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowUp");
+  release();
+  await expect.poll(async () => (await db.row("One")).sortOrder).toBe(1);
+  expect(await db.row("Loose")).toMatchObject({ inProgress: true, sortOrder: 0 });
+  await expect.poll(cards(page, "In progress")).toEqual(["Loose", "One"]);
+});
+
+test("finishing an overdue task clears the Overdue strip without a reload", async ({ page }) => {
+  await seedBoard(page, [{ title: "Late" }], -1);
+  await page.goto("/planner");
+  await expect(page.getByText("1 overdue")).toBeVisible();
+  await page.getByRole("button", { name: "Previous day" }).click();
+  await page.getByRole("checkbox", { name: /^Mark Late/ }).check();
+  await expect.poll(cards(page, "Done")).toEqual(["Late"]);
+  await expect(page.getByText(/overdue/)).toHaveCount(0);
+});
+
+test("drag: between two cards of another column, out of Done, and nowhere", async ({ page }) => {
+  const db = await seedBoard(page, [
+    { title: "Loose" },
+    { title: "One", inProgress: true },
+    { title: "Two", inProgress: true },
+    { title: "Finished", done: true, inProgress: true },
+  ]);
+  await page.goto("/planner");
+  await expect.poll(cards(page, "In progress")).toEqual(["One", "Two"]);
+
+  // Outside every column, and Esc over one: nothing changes.
+  let requests = 0;
+  page.on("request", (r) => {
+    if (["PATCH", "PUT", "POST"].includes(r.method()) && r.url().includes("/planner/tasks")) requests++;
+  });
+  await carry(page, "Loose", { x: 5, y: 5 });
+  await page.mouse.up();
+  const two = (await column(page, "In progress").getByRole("listitem").nth(1).boundingBox())!;
+  const between = { x: two.x + 40, y: two.y + 4 };
+  await carry(page, "Loose", between);
+  await shoot(page, "planner-board-dragging");
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  expect(await cards(page, "To do")()).toEqual(["Loose"]);
+  expect(requests).toBe(0);
+
+  await carry(page, "Loose", between);
+  await page.mouse.up();
+  await expect.poll(cards(page, "In progress")).toEqual(["One", "Loose", "Two"]);
+  await expect(
+    page.getByRole("status").filter({ hasText: "Loose moved to In progress, position 2 of 3." })
+  ).toBeAttached();
+  await expect(page.getByRole("button", { name: "Reorder Loose" })).toBeFocused();
+  await expect.poll(async () => (await db.row("Two")).sortOrder).toBe(2);
+  await page.reload();
+  await expect.poll(cards(page, "In progress")).toEqual(["One", "Loose", "Two"]);
+
+  // Done card onto the empty To do column.
+  const todo = (await column(page, "To do").boundingBox())!;
+  await carry(page, "Finished", { x: todo.x + todo.width / 2, y: todo.y + todo.height / 2 });
+  await page.mouse.up();
+  await expect.poll(cards(page, "To do")).toEqual(["Finished"]);
+  await expect
+    .poll(async () => {
+      const { done, inProgress } = await db.row("Finished");
+      return { done, inProgress };
+    })
+    .toEqual({ done: false, inProgress: false });
+
+  // Onto Done: one award.
+  const done = (await column(page, "Done").boundingBox())!;
+  await carry(page, "One", { x: done.x + done.width / 2, y: done.y + done.height / 2 });
+  await page.mouse.up();
+  await expect.poll(cards(page, "Done")).toEqual(["One"]);
+  await expect.poll(db.awards).toBe(1);
+});
+
+test("a move that fails rolls back with an alert; when only the order fails the status stays", async ({ page }) => {
+  const db = await seedBoard(page, [
+    { title: "Loose" },
+    { title: "One", inProgress: true },
+    { title: "Two", inProgress: true },
+  ]);
+  const refuse = { status: 500, json: { error: { code: "INTERNAL", message: "x" } } };
+  await page.goto("/planner");
+  await expect.poll(cards(page, "To do")).toEqual(["Loose"]);
+  const loose = await db.row("Loose");
+  const url = `**/api/planner/tasks/${loose.id}`;
+  await page.route(url, (route) => route.fulfill(refuse));
+  await page.route(`${url}/done`, (route) => route.fulfill(refuse));
+  const alert = page.getByRole("alert").filter({ hasText: "Could not" });
+
+  const handle = page.getByRole("button", { name: "Reorder Loose" });
+  await handle.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(alert).toHaveText("Could not move Loose.");
+  await expect.poll(cards(page, "To do")).toEqual(["Loose"]);
+  await expect(handle).toBeFocused();
+  // The failed move is no longer announced as done, so a retry is heard again.
+  await expect(page.getByRole("status").filter({ hasText: "Loose moved" })).toHaveCount(0);
+  await shoot(page, "planner-board-error");
+  await page.getByRole("button", { name: "Next day" }).click();
+  await expect(page.getByText(/Nothing planned for/)).toBeVisible();
+  await expect(alert).toHaveCount(0);
+  await expect(page.getByText("Loose", { exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Previous day" }).click();
+  // On a phone the message stays in view when the board is scrolled.
+  await page.setViewportSize({ width: 390, height: 500 });
+  await column(page, "Done").scrollIntoViewIfNeeded();
+  await expect(alert).toBeInViewport({ ratio: 1 });
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.getByRole("checkbox", { name: "Mark Loose done" }).click();
+  await expect(alert).toHaveText("Could not move Loose.");
+  await expect.poll(cards(page, "To do")).toEqual(["Loose"]);
+  expect(await db.awards()).toBe(0);
+
+  await page.unroute(url);
+  await page.route("**/api/planner/tasks/reorder", (route) => route.fulfill(refuse));
+  const two = (await column(page, "In progress").getByRole("listitem").nth(1).boundingBox())!;
+  await carry(page, "Loose", { x: two.x + 40, y: two.y + 4 });
+  await page.mouse.up();
+  await expect(alert).toHaveText("Could not save the new order.");
+  await expect.poll(async () => (await cards(page, "In progress")()).sort()).toEqual(["Loose", "One", "Two"]);
+  expect(await db.row("Loose")).toMatchObject({ inProgress: true, sortOrder: null });
+});
+
+test("starting a pomodoro moves the task to In progress without a reload", async ({ page }) => {
+  await seedBoard(page, [{ title: "Focus on this" }, { title: "Already on it", inProgress: true }]);
+  // The picker lists In progress first.
+  await page.goto("/planner/pomodoro");
+  await expect(page.getByRole("link", { name: /Focus on this|Already on it/ })).toContainText([
+    "Already on it",
+    "Focus on this",
+  ]);
+  await page.goto("/planner");
+  await page.getByRole("button", { name: "Options for Focus on this" }).click();
+  await page.getByRole("menuitem", { name: "Start pomodoro" }).click();
+  await page.getByRole("button", { name: "Start", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Stop" })).toBeVisible();
+  await page.goBack();
+  await expect.poll(cards(page, "In progress")).toContain("Focus on this");
+});

@@ -61,6 +61,7 @@ export const backupPlannerSchema = z.object({
       startAt: isoTimestamp.nullable(),
       estimateMinutes: z.number().int(),
       done: z.boolean(),
+      inProgress: z.boolean().default(false),
       xpAwardedAt: isoTimestamp.nullable(),
       loggedMinutes: z.number().int(),
       musicTrack: musicTrackSchema.nullable().default(null),

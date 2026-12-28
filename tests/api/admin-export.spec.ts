@@ -332,6 +332,7 @@ test.describe("GET /api/admin/users/[id]/export", () => {
           localDay: new Date("2026-11-17T00:00:00.000Z"),
           estimateMinutes: 50,
           loggedMinutes: 25,
+          inProgress: true,
           musicTrack: { source: "jamendo", trackId: "222" },
         },
       });
@@ -368,6 +369,7 @@ test.describe("GET /api/admin/users/[id]/export", () => {
       });
       expect(parsed.planner.categories.map((c) => c.name)).toEqual(["Study"]);
       expect(parsed.planner.tasks.map((t) => [t.title, t.localDay, t.loggedMinutes])).toEqual([["Read", "2026-11-17", 25]]);
+      expect(parsed.planner.tasks[0]!.inProgress).toBe(true);
       expect(parsed.planner.categories[0]!.musicTrack).toEqual({ source: "jamendo", trackId: "111" });
       expect(parsed.planner.tasks[0]!.musicTrack).toEqual({ source: "jamendo", trackId: "222" });
       expect(parsed.planner.sessions.map((x) => [x.kind, x.endedAt])).toEqual([["FOCUS", "2026-11-17T08:25:00.000Z"]]);

@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   MAX_OVERRUN_SESSIONS,
   pomodoroScreenPlan,
+  taskStatus,
   type PomodoroPill,
   type PomodoroSettings,
   type SessionSummary,
@@ -65,7 +66,10 @@ function TaskPicker({ notice }: { notice?: string }) {
     queryFn: () => apiFetch<TaskSummary[]>(`/api/planner/tasks?day=${today}`),
     enabled: today !== null,
   });
-  const open = (data ?? []).filter((t) => !t.done);
+  // Priorities are per board column, so the two open columns are listed one after the other.
+  const open = (["IN_PROGRESS", "TODO"] as const).flatMap((status) =>
+    (data ?? []).filter((t) => taskStatus(t) === status)
+  );
 
   return (
     <section aria-labelledby="planner-pomodoro">
@@ -242,6 +246,9 @@ function TaskPomodoro({ taskId }: { taskId: string }) {
       setNow(Date.now());
       queryClient.setQueryData(RUNNING_KEY, session);
       void queryClient.invalidateQueries({ queryKey: ["planner-task"] });
+      // A focus start moves the Task to In progress on the board, and an overdue one to today.
+      void queryClient.invalidateQueries({ queryKey: PLANNER_TASKS_KEY });
+      void queryClient.invalidateQueries({ queryKey: PLANNER_OVERDUE_KEY });
       void queryClient.invalidateQueries({ queryKey: ["cultivation"] });
     },
     onError: (err) => {
