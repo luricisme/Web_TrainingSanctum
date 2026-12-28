@@ -54,6 +54,7 @@ export async function PATCH(request: Request, { params }: Context): Promise<Resp
   const tz = await userTimezone(userId);
   const data: Prisma.TaskUncheckedUpdateInput = {};
   if (input.title !== undefined) data.title = input.title;
+  if (input.note !== undefined) data.note = input.note;
   if (input.categoryId !== undefined) data.categoryId = input.categoryId;
   if (input.estimateMinutes !== undefined) data.estimateMinutes = input.estimateMinutes;
   if (input.done === false) data.done = false;

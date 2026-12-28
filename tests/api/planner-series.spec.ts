@@ -158,6 +158,16 @@ test.describe("repeating Tasks", () => {
     expect(wed!.recurrence).toEqual(first.recurrence);
   });
 
+  test("a note repeats with the task, and an edit of this and following carries it on", async ({ playwright }) => {
+    const s = await newUser(playwright, base);
+    await s.add({ note: "Stretch" });
+    const tue = await s.only(TUE);
+    expect(tue.note).toBe("Stretch");
+    await s.edit(tue.id, { note: "Read", scope: "following" });
+    expect((await s.only(WED)).note).toBe("Read");
+    expect((await s.only(MON)).note).toBe("Stretch");
+  });
+
   test("a start time keeps its wall-clock time across a clock change", async ({ playwright }) => {
     // New York springs forward on Sunday 2027-03-14.
     const s = await newUser(playwright, base, "America/New_York");

@@ -47,7 +47,7 @@ Flashcards and spaced repetition were module 1 and shipped first (FR-1 … FR-21
 
 - **UJ-4. Learning a Flashcard.** The user opens a Flashcard and flips through its Cards in the viewer (← → to move, Space or click to flip) to get familiar with them, with no grading and no effect on scheduling. When ready, they press "Learn": each Unlearned Card is shown in both directions (studied directions, FR-18) and graded Again/Hard/Good/Easy. From then on those Cards come back on their own in the daily Review (UJ-2). *(realizes FR-16, FR-17)*
 
-- **UJ-5. Planning and running a study evening.** On Sunday evening the user opens Planner → Calendar for the week, drops "Read chapter 3 · 90 min" on Tuesday 19:00 and "Mock test" on Thursday 20:00, and sees the two blocks sit without overlap. On Tuesday they open the task at 19:40, press Start; the block slides to 19:40, the music starts, and four focus sessions (25/25/25/15) run with breaks between. After the last one the app asks "Done?". They aren't, press "+1 session" once, finish, mark it done, and earn the task's XP. *(realizes FR-22 … FR-26; Sprint Change 2026-11-16)*
+- **UJ-5. Planning and running a study evening.** On Sunday evening the user opens Planner → Calendar for the week, drops "Read chapter 3 · 90 min" on Tuesday 19:00 and "Mock test" on Thursday 20:00, and sees the two blocks sit without overlap. On Tuesday they open the task at 19:40, press Start; the block slides to 19:40, the music starts, and three 25-minute focus sessions run with breaks between, the breaks counted inside the 90 minutes. After the last one the app asks "Done?". They aren't, press "+1 session" once, finish, mark it done, and earn the task's XP. *(realizes FR-22 … FR-26; Sprint Change 2026-11-16)*
 
 ## 3. Glossary
 
@@ -68,11 +68,11 @@ Flashcards and spaced repetition were module 1 and shipped first (FR-1 … FR-21
 - **Cultivation Realm / Stage** — The user's rank on a fixed 90-level ladder (Ngưng Khí · Tầng 1 … Đạp Thiên Cảnh), grouped into four Bộ, derived only from total XP (FR-12). Replaces the Streak (Sprint Change 2026-11-14).
 - **XP** — Points gained by claiming Daily Quests and lost through missed-quest penalties. It never goes below 0.
 - **Daily Quest** — One of the two targets for a local calendar day (Learn Flashcards, Clear Review), sized by the user's Bộ at the start of that day (FR-19). Days use the same local-timezone basis as `next_review_date`.
-- **Task** — A free-form item of work the user plans: title, Task Category, a local day, an optional start time, an estimate in minutes, and a status (open, done). A Task never references a Card, Flashcard, Folder or Class. *(Planner, Sprint Change 2026-11-16.)*
+- **Task** — A free-form item of work the user plans: title, Task Category, a local day, an optional start time, an estimate in minutes, an optional note, and a status (open, done). A Task never references a Card, Flashcard, Folder or Class. *(Planner, Sprint Change 2026-11-16.)*
 - **Task Category** — A user-defined label with one of the five tint colours, chosen when creating a Task. Carries the default background music (FR-26).
 - **Estimate** — The Task's budget in minutes. It is what the user typed; it is never changed by the app.
 - **Pomodoro Plan** — The ordered list of focus and break sessions derived from a Task's remaining estimate and the user's Pomodoro settings (FR-23). Computed, never stored.
-- **Focus Session / Break** — One timed block of the plan. A Focus Session's actual minutes are logged against the Task; a Break is not.
+- **Focus Session / Break** — One timed block of the plan. The actual minutes of both are logged against the Task and count against its estimate; only a Focus Session earns XP.
 - **Overrun Session** — A Focus Session added after the plan ended, at the user's request, at most twice per Task (FR-24).
 - **Unscheduled Task** — A Task with a day but no start time; shown in the calendar's unscheduled tray, not on the grid.
 - **Repeating Task** — A Task with a repeat rule. Each day the rule names gets its own ordinary Task (an **occurrence**), with its own status, logged minutes and XP. *(Sprint Change 2026-12-28.)*
@@ -387,10 +387,11 @@ An admin has an **Admin** item in the menu, in addition to every feature a norma
 
 #### FR-22: Task categories and tasks
 
-A user can create, rename, recolour and delete Task Categories, and create, edit, complete, reopen and delete Tasks. A Task has a title, one Category, a local day, an optional start time, and an estimate in whole minutes. It can repeat. *(Sprint Change 2026-12-28.)*
+A user can create, rename, recolour and delete Task Categories, and create, edit, complete, reopen and delete Tasks. A Task has a title, one Category, a local day, an optional start time, and an estimate in whole minutes. It can carry a note of what to do. It can repeat. *(Sprint Change 2026-12-28.)*
 
 **Consequences (testable):**
 - Title, Category, day and estimate (≥ 5 minutes) are required; start time is optional.
+- The note is optional, at most 2000 characters, keeps its line breaks and is shown in full on the Task's card; a blank one is no note. A Repeating Task's occurrences start with the rule's note, and editing it follows the same scope question as any other field.
 - Deleting a Category asks what to do with its Tasks: move them to another Category (default when one exists) or delete them with their sessions. Atomic.
 - The Tasks segment shows one local day at a time (today by default), its Tasks in order, each with Category colour, estimate and logged minutes, and a mono "actual / estimate".
 - Open Tasks on past days are **overdue**, except occurrences of a Repeating Task. The Tasks segment shows "N overdue" and one action, "Move all to today", which sets each overdue Task's day to today (start time kept if set). Nothing moves on its own, ever.
@@ -402,13 +403,13 @@ A user can create, rename, recolour and delete Task Categories, and create, edit
 
 #### FR-23: Pomodoro plan and timer
 
-From a Task the user starts a Pomodoro. The app builds a **Pomodoro Plan** from the Task's remaining estimate (`max(estimate − logged focus minutes, 0)`) and the user's settings (focus length, short break, long break, long break every N; defaults 25 / 5 / 15 / 4): full focus sessions, then one shorter session for the remainder, breaks between. 90 min → 25 · 5 · 25 · 5 · 25 · 5 · 15.
+From a Task the user starts a Pomodoro. The app builds a **Pomodoro Plan** from the Task's remaining estimate (`max(estimate − logged minutes, 0)`) and the user's settings (focus length, short break, long break, long break every N; defaults 25 / 5 / 15 / 4): focus, break, focus, break until the minutes are used up, the last session cut to what is left, so the plan is exactly as long as the remainder. 90 min → 25 · 5 · 25 · 5 · 25 · 5.
 
 **Consequences (testable):**
 - The plan is a pure function of (remaining minutes, settings) and is unit-tested at 0, under one session, exact multiples, remainders, and the long-break boundary.
 - Starting a session records its start on the server; the display is derived from it. Reloading, switching device, or sleeping the laptop never resets or drifts the timer. A session already past its end when the client reconnects counts as completed for its planned length.
 - A user has at most one running session at a time; starting another is refused.
-- Each completed Focus Session is logged against the Task (planned and actual minutes) and writes one XP event (FR-12). Breaks are logged for the calendar but earn nothing.
+- Each completed Focus Session is logged against the Task (planned and actual minutes) and writes one XP event (FR-12). Breaks are logged and count against the estimate, but earn nothing.
 - The user can stop a session early; the minutes elapsed are logged, the plan does not continue on its own.
 - When the plan's last session ends the timer stops and asks **"Done?"**.
 
@@ -424,7 +425,7 @@ From a Task the user starts a Pomodoro. The app builds a **Pomodoro Plan** from 
 The Calendar segment shows the week as a time grid, with a day view below 640px.
 
 **Consequences (testable):**
-- A Task with a start time is a block whose length is its **whole plan including breaks** (90 min estimate → 105 min block), so overlaps mean real conflicts. Tasks without a start time sit in an **unscheduled tray** for their day.
+- A Task with a start time is a block whose length is its **estimate, breaks included** (90 min estimate → 90 min block), longer only once sessions have gone past it, so overlaps mean real conflicts. Tasks without a start time sit in an **unscheduled tray** for their day.
 - When a Pomodoro starts, the block moves to the actual start time; when a session is added, it lengthens. The planned time is not kept.
 - Overlapping blocks are drawn as a conflict and left alone: nothing is pushed, nothing is blocked.
 - A block can be dragged to another time or day, and a tray Task onto the grid; both set the Task's day and start time. Done Tasks stay on the grid, muted.

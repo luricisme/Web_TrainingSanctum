@@ -650,6 +650,11 @@ function TaskCard({
           />
         </div>
       </div>
+      {task.note ? (
+        <p className="mt-1 whitespace-pre-wrap break-words pl-8 pr-2 text-body-sm text-foreground-secondary">
+          {task.note}
+        </p>
+      ) : null}
       <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 pl-8 pr-2">
         <span
           className={`inline-flex max-w-40 items-center truncate rounded-full border px-3 py-0.5 text-caption text-foreground ${tintFor(task.category.color)}`}

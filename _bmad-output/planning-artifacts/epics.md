@@ -76,13 +76,13 @@ FR-21: Admin user management — an admin has an Admin menu item and every norma
 
 NFR-7: Responsive navigation — every Main nav destination, including Settings and Log out, is reachable at every viewport width; below 640px a dock replaces the top bar. *(Sprint Change 2026-11-14b.)*
 
-FR-22: Task categories and tasks — a user keeps Task Categories (name, one of the five tints, optional music) and free-form Tasks (title, Category, local day, optional start time, estimate ≥ 5 min). One day at a time, mono "actual / estimate"; open Tasks on past days are overdue, shown as "N overdue" with one manual "Move all to today"; nothing moves on its own. Marking done writes one XP event, once. A Task never references flashcard content. *(Sprint Change 2026-11-16.)* A Task can repeat (presets or Custom); each occurrence is an ordinary Task, missed ones are never overdue, and edit and delete ask for "this task" or "this and following tasks". *(Sprint Change 2026-12-28.)*
+FR-22: Task categories and tasks — a user keeps Task Categories (name, one of the five tints, optional music) and free-form Tasks (title, Category, local day, optional start time, estimate ≥ 5 min, optional note). One day at a time, mono "actual / estimate"; open Tasks on past days are overdue, shown as "N overdue" with one manual "Move all to today"; nothing moves on its own. Marking done writes one XP event, once. A Task never references flashcard content. *(Sprint Change 2026-11-16.)* A Task can repeat (presets or Custom); each occurrence is an ordinary Task, missed ones are never overdue, and edit and delete ask for "this task" or "this and following tasks". *(Sprint Change 2026-12-28.)*
 
-FR-23: Pomodoro plan and timer — from a Task the app builds a binding plan from `max(estimate − logged, 0)` and the user's settings (25 / 5 / 15 / every 4 by default): full focus sessions, breaks between, one shorter final session for the remainder (90 → 25·5·25·5·25·5·15). The server's `startedAt` is the only clock; one running session per user; expired sessions count as complete at planned length; each completed focus session is logged and earns XP; the last session ends with "Done?". *(Sprint Change 2026-11-16.)*
+FR-23: Pomodoro plan and timer — from a Task the app builds a binding plan from `max(estimate − logged, 0)`, breaks counted inside it and the user's settings (25 / 5 / 15 / every 4 by default): focus and breaks in turn, the last one cut to what is left (90 → 25·5·25·5·25·5). The server's `startedAt` is the only clock; one running session per user; expired sessions count as complete at planned length; each completed focus session is logged and earns XP; the last session ends with "Done?". *(Sprint Change 2026-11-16.)*
 
 FR-24: Overrun and completion — "Not yet" offers "+1 session" at most twice per Task over its life; after that the user must edit the estimate. The estimate is never changed by the app; logged minutes above it are the overrun. A restarted Task plans from its remainder. *(Sprint Change 2026-11-16.)*
 
-FR-25: Calendar — a week time grid (day view below 640px): scheduled Tasks are blocks as long as the whole plan incl. breaks; timeless Tasks sit in an unscheduled tray; a Pomodoro start moves the block to the real start and an added session lengthens it; overlaps are drawn as conflicts and left alone; drag sets day and start time. *(Sprint Change 2026-11-16.)*
+FR-25: Calendar — a week time grid (day view below 640px): scheduled Tasks are blocks as long as the estimate, breaks included; timeless Tasks sit in an unscheduled tray; a Pomodoro start moves the block to the real start and an added session lengthens it; overlaps are drawn as conflicts and left alone; drag sets day and start time. *(Sprint Change 2026-11-16.)*
 
 FR-26: Background music — Jamendo (CC, free client_id) behind one adapter; a track per Category with a per-Task override; fades in/out with each focus session, silent on breaks; title · artist · licence shown; when unreachable the timer runs and says so once. *(Sprint Change 2026-11-16.)*
 
@@ -180,7 +180,7 @@ UX-DR26: Build the Tasks segment: day header with ← / → and a date field; Ta
 
 UX-DR27: Build the Pomodoro segment: the Plan strip (one pill per session — focus in the Task's tint, break neutral, current ink-bordered, done ticked, overrun "+"); the Countdown in mono at display size derived from the server's `startedAt` and re-synced on visibility change; Start / Stop; breaks start only on Start; the inline Done card ("Done?" → Done / Not yet → "+1 session (n of 2 left)" or "Edit the estimate to continue."); Space starts/stops, Esc closes the card.
 
-UX-DR28: Build the Calendar segment: 7-day time grid (single day below 640px) with hour labels, a now-line, Calendar blocks in the Category tint sized by `planLengthMinutes`, muted when done, `error`-bordered with a "Conflict" caption when overlapping (side by side, never resolved), a progress fill while a session runs; the Unscheduled tray of chips above each day column.
+UX-DR28: Build the Calendar segment: 7-day time grid (single day below 640px) with hour labels, a now-line, Calendar blocks in the Category tint sized by `blockMinutes`, muted when done, `error`-bordered with a "Conflict" caption when overlapping (side by side, never resolved), a progress fill while a session runs; the Unscheduled tray of chips above each day column.
 
 UX-DR29: Implement drag and keyboard rescheduling on the Calendar: drag a block to a time/day (15-minute snap) or to/from the tray, optimistic with rollback; keyboard: select a block, arrows move 15 min / one day, Enter commits, Esc cancels.
 
@@ -277,7 +277,7 @@ A user starts a Pomodoro from a task; the app builds a binding plan from the rem
 ### Epic 10: Planner — Calendar
 A user sees the week as a time grid where each scheduled task is a block as long as its whole plan, drags tasks between times and days, and watches a block move to the real start when its Pomodoro begins. *Added by Sprint Change 2026-11-16.*
 **FRs covered:** FR-25
-**Implementation notes:** no new tables; reads `Task` and `PomodoroSession`, block length from `planLengthMinutes` (AD-17). Conflicts drawn, never resolved. The `error`-on-tint conflict border is a non-text contrast to measure and record (UX-DR13).
+**Implementation notes:** no new tables; reads `Task` and `PomodoroSession`, block length from `blockMinutes` (AD-17). Conflicts drawn, never resolved. The `error`-on-tint conflict border is a non-text contrast to measure and record (UX-DR13).
 
 ### Epic 11: Planner — Music
 A user picks a Jamendo track per category (or per task), or changes it from the Pomodoro screen; it fades in with each focus session, out at its end, stays silent in breaks, and shows its attribution. *Added by Sprint Change 2026-11-16; amended 2026-11-18.*
@@ -1466,6 +1466,24 @@ So that I plan a habit once instead of adding it every day.
 **Then** only that occurrence changes, with no question
 **And** export, restore and Category delete carry the repeat rules; the rule logic is unit-tested in the domain; the migration is deployed to Neon with the code
 
+### Story 8.6: Task Note
+
+As a user,
+I want to write down what a task involves,
+So that I see what to do without opening it.
+
+**Acceptance Criteria:**
+
+**Given** the Add or Edit task form
+**Then** an optional "Note" field takes up to 2000 characters
+
+**Given** a Task with a note
+**Then** its board card shows the whole note under the title, line breaks kept; a blank note shows nothing
+
+**Given** a Repeating Task
+**Then** its occurrences start with the rule's note; editing the note asks "This task" or "This and following tasks"
+**And** export and restore carry the note, and a file without one restores with none; the migration is deployed to Neon with the code
+
 ## Epic 9: Planner — Pomodoro
 
 A user starts a Pomodoro from a task; the app builds a binding plan from the remaining estimate, runs it on a server-truth timer, asks "Done?" at the end, allows at most two extra sessions per task, logs every focus session and awards XP for each. *Added by Sprint Change 2026-11-16. Build order: 9.1 → 9.2 → 9.3 → 9.4.*
@@ -1479,8 +1497,8 @@ So that every screen agrees on the plan.
 **Acceptance Criteria:**
 
 **Given** `packages/domain/pomodoro.ts`
-**Then** `planPomodoro(remaining, settings)` returns full focus sessions, breaks between (a long break after every N focus sessions), and one final focus session for the remainder, never rounded up; 90 with defaults → 25·5·25·5·25·5·15; unit-tested at 0, 10, 25, 50, 90, 100 and the long-break boundary, with no network, DB or browser dependency (AD-1, AD-12)
-**And** `remainingMinutes`, `overrunSessionsUsed`, `planLengthMinutes` and `plannerXp` are pure and tested
+**Then** `planPomodoro(remaining, settings)` returns focus and breaks in turn (a long break after every N focus sessions), the last item cut to what is left, exactly `remaining` long; 90 with defaults → 25·5·25·5·25·5; unit-tested at 0, 10, 25, 50, 90, 100 and the long-break boundary, with no network, DB or browser dependency (AD-1, AD-12)
+**And** `remainingMinutes`, `overrunSessionsUsed`, `blockMinutes` and `plannerXp` are pure and tested
 
 **Given** the migration
 **Then** `PomodoroSession` and `User.pomodoroSettings` (JSON, default `{ focus: 25, shortBreak: 5, longBreak: 15, longBreakEvery: 4 }`) exist, with the partial unique index `(userId) WHERE endedAt IS NULL`; deployed to Neon with the code
@@ -1545,7 +1563,7 @@ So that the estimate is a real budget.
 
 **Given** a Task with 50 logged of 90
 **When** I open it
-**Then** the plan is built from 40 (25 · 5 · 15); with nothing remaining only unused overrun sessions are offered
+**Then** the plan is built from 40 (25 · 5 · 10); with nothing remaining only unused overrun sessions are offered
 
 **Given** another session is running on a different Task
 **Then** "A session is running on {Task} — {m:ss} left." with a link, and Start is disabled
@@ -1579,7 +1597,7 @@ So that I know whether it fits.
 **Acceptance Criteria:**
 
 **Given** Planner → Calendar
-**Then** a 7-day time grid (06:00–24:00 shown by default, scrollable to 00:00, a now-line) shows each Task with a start time as a block in its Category tint, as long as `planLengthMinutes` of its plan incl. breaks (UX-DR28), with the title and "90 min" inside
+**Then** a 7-day time grid (06:00–24:00 shown by default, scrollable to 00:00, a now-line) shows each Task with a start time as a block in its Category tint, as long as `blockMinutes`: the estimate, breaks included (UX-DR28), with the title and "90 min" inside
 
 **Given** Tasks without a start time
 **Then** they sit in an unscheduled tray above their day column
@@ -1630,7 +1648,7 @@ So that it is a record, not a wish.
 **Then** its block shows a progress fill in the accent
 
 **Given** a plan stopped early
-**Then** the block is as long as what was logged plus what remains of the plan
+**Then** the block is as long as the estimate, or longer once the logged and running sessions pass it
 **And** no second copy of the planned time is kept anywhere (one `startAt`)
 
 ## Epic 11: Planner — Music

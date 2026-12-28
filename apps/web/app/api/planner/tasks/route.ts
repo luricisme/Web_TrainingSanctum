@@ -55,6 +55,7 @@ export async function POST(request: Request): Promise<Response> {
     userId,
     categoryId: input.categoryId,
     title: input.title,
+    note: input.note ?? null,
     estimateMinutes: input.estimateMinutes,
     musicTrack: input.musicTrack ?? Prisma.JsonNull,
   };

@@ -13,10 +13,11 @@ A user gets a **Planner** destination in the nav and keeps free-form tasks per d
 - Story 8.3: Tasks per Day
 - Story 8.4: Overdue Tasks and Move to Today
 - Story 8.5: Repeating Tasks (Sprint Change 2026-12-28)
+- Story 8.6: Task Note
 
 ## Requirements & Constraints
 
-- A Task is free-form: title, one Category, local day, optional start time, estimate in whole minutes (>= 5). It never references a Card, Flashcard, Folder or Class.
+- A Task is free-form: title, one Category, local day, optional start time, estimate in whole minutes (>= 5), and an optional note (<= 2000 characters, shown in full on the card; a repeating task's rule carries it). It never references a Card, Flashcard, Folder or Class.
 - Categories: name unique per user (case-insensitive), one of the five tints, create/rename/recolour/delete. Deleting a category that has tasks must offer "move tasks to another category" or "delete tasks too".
 - The estimate is a budget the user owns; the app never changes it. Logged ("actual") minutes survive any move.
 - Rollover is manual only: no job, no on-open prompt, no auto-move. Overdue = open tasks on past days, except occurrences of a repeating task.
@@ -38,6 +39,7 @@ A user gets a **Planner** destination in the nav and keeps free-form tasks per d
 - Category delete (move or delete tasks) and "move overdue" are each one `$transaction` (AD-11) and log a structured line. Move-overdue keeps start time, estimate and logged minutes.
 - Deleting a Task removes its sessions; user deletion already cascades to the new tables.
 - Repeating Tasks (AD-20): a `TaskSeries` row holds the rule; occurrences are `Task` rows with `seriesId` and `seriesDay`, unique together. The day and week routes create the missing occurrences of the days they return (no cron). Creation and every series change lock the series row first. A deleted occurrence goes in `skippedDays`. Overdue requires `seriesDay` null. Pure rule logic lives in `packages/domain/recurrence.ts`. Backup carries `planner.series[]`. A second additive migration, deployed to Neon with the code.
+- Note (8.6): nullable `note` on `Task` and `TaskSeries`, blank stored as null; a third additive migration. Backup carries it, defaulting to null.
 
 ## UX & Interaction Patterns
 

@@ -9,6 +9,7 @@ import { musicTrackSchema, type MusicTrackRef } from "./music";
 import { RECURRENCE_END_MESSAGE, recurrenceSchema, type RecurrenceRule } from "./recurrence";
 
 export const TASK_TITLE_MAX_LENGTH = 120;
+export const TASK_NOTE_MAX_LENGTH = 2000;
 export const TASK_MIN_ESTIMATE_MINUTES = 5;
 export const TASK_MAX_ESTIMATE_MINUTES = 1440;
 
@@ -17,6 +18,13 @@ export const taskTitleSchema = z
   .trim()
   .min(1, "Enter a title.")
   .max(TASK_TITLE_MAX_LENGTH, `Use ${TASK_TITLE_MAX_LENGTH} characters or fewer.`);
+
+/** A blank note is no note. */
+export const taskNoteSchema = z
+  .string()
+  .trim()
+  .max(TASK_NOTE_MAX_LENGTH, `Use ${TASK_NOTE_MAX_LENGTH} characters or fewer.`)
+  .transform((v) => v || null);
 
 /** `YYYY-MM-DD`, a real calendar date. */
 export const localDaySchema = z
@@ -52,6 +60,7 @@ export const createTaskSchema = z
     startTime: startTimeSchema.nullish(),
     estimateMinutes: estimateMinutesSchema,
     musicTrack: musicTrackSchema.nullish(),
+    note: taskNoteSchema.nullish(),
     recurrence: recurrenceSchema.nullish(),
   })
   .refine((v) => !v.recurrence?.endDay || v.recurrence.endDay >= v.localDay, {
@@ -78,6 +87,7 @@ export const updateTaskSchema = z
     done: z.literal(false).optional(),
     inProgress: z.boolean().optional(),
     musicTrack: musicTrackSchema.nullable().optional(),
+    note: taskNoteSchema.nullable().optional(),
     recurrence: recurrenceSchema.nullable().optional(),
     scope: taskScopeSchema,
   })
@@ -106,6 +116,7 @@ export type UpdateTaskInput = z.infer<typeof updateTaskSchema>;
 export interface TaskSummary {
   id: string;
   title: string;
+  note: string | null;
   category: { id: string; name: string; color: ClassColor };
   /** `YYYY-MM-DD`. */
   localDay: string;

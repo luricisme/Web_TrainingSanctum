@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   TASK_MIN_ESTIMATE_MINUTES,
+  TASK_NOTE_MAX_LENGTH,
   type MusicTrackRef,
   type TaskCategorySummary,
   type TaskScope,
@@ -30,7 +31,7 @@ import { PLANNER_OVERDUE_KEY, PLANNER_TASKS_KEY, PLANNER_WEEK_KEY } from "./task
 
 type Fields = Partial<
   Record<
-    "title" | "categoryId" | "localDay" | "startTime" | "estimateMinutes" | "musicTrack" | "recurrence",
+    "title" | "note" | "categoryId" | "localDay" | "startTime" | "estimateMinutes" | "musicTrack" | "recurrence",
     string
   >
 >;
@@ -167,6 +168,7 @@ function TaskForm({
 }) {
   const queryClient = useQueryClient();
   const [title, setTitle] = useState(existing?.title ?? "");
+  const [note, setNote] = useState(existing?.note ?? "");
   const [categoryId, setCategoryId] = useState(existing?.category.id ?? categories[0]!.id);
   const [localDay, setLocalDay] = useState(existing?.localDay ?? day);
   const [startTime, setStartTime] = useState(existing?.startTime ?? "");
@@ -223,6 +225,7 @@ function TaskForm({
     if (existing) {
       const body: Record<string, unknown> = {};
       if (title !== existing.title) body.title = title;
+      if ((note.trim() || null) !== existing.note) body.note = note;
       if (categoryId !== existing.category.id) body.categoryId = categoryId;
       if (localDay !== existing.localDay) body.localDay = localDay;
       if (time !== existing.startTime) body.startTime = time;
@@ -237,6 +240,7 @@ function TaskForm({
       // Validate the whole form so every bad field shows, then send only changes.
       const full = createTaskSchema.safeParse({
         title,
+        note,
         categoryId,
         localDay,
         startTime: time,
@@ -259,6 +263,7 @@ function TaskForm({
 
     const parsed = createTaskSchema.safeParse({
       title,
+      note,
       categoryId,
       localDay,
       startTime: time,
@@ -342,6 +347,22 @@ function TaskForm({
           {...field("title")}
         />
         {fieldError("title")}
+      </div>
+
+      <div className="flex flex-col gap-2">
+        <label htmlFor="task-note" className={labelClass}>
+          Note (optional)
+        </label>
+        <textarea
+          id="task-note"
+          rows={4}
+          maxLength={TASK_NOTE_MAX_LENGTH}
+          value={note}
+          onChange={(event) => setNote(event.target.value)}
+          className={inputClass}
+          {...field("note")}
+        />
+        {fieldError("note")}
       </div>
 
       <div className="flex flex-col gap-2">

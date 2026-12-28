@@ -34,6 +34,7 @@ export function toTaskSummary(row: TaskRow, timeZone: string): TaskSummary {
   return {
     id: row.id,
     title: row.title,
+    note: row.note,
     category: row.category,
     localDay: toDay(row.localDay),
     startTime: row.startAt ? formatLocalTime(row.startAt, timeZone) : null,
