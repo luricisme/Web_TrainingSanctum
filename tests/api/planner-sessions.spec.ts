@@ -328,7 +328,7 @@ test.describe("GET /api/planner/tasks/[id]", () => {
     const res = await s.request.get(`${base}/api/planner/tasks/${taskId}`);
     expect(res.status()).toBe(200);
     const data = (await res.json()).data;
-    expect(data.task).toMatchObject({ id: taskId, estimateMinutes: 90, loggedMinutes: 25 });
+    expect(data.task).toMatchObject({ id: taskId, estimateMinutes: 90, loggedMinutes: 30 });
     expect(data.sessions.map((x: { kind: string }) => x.kind)).toEqual(["FOCUS", "BREAK", "FOCUS"]);
     expect(data.sessions[2].endedAt).toBeNull();
 

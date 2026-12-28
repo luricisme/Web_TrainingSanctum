@@ -74,24 +74,34 @@ export function parsePomodoroSettings(stored: unknown): PomodoroSettings {
 
 export type PomodoroPlanItem = { kind: "FOCUS" | "BREAK"; plannedMinutes: number };
 
+/** The break after the `focusCount`-th focus session (long after every `longBreakEvery`-th). */
+function breakLength(focusCount: number, settings: PomodoroSettings): number {
+  return focusCount % settings.longBreakEvery === 0 ? settings.longBreak : settings.shortBreak;
+}
+
 /**
- * The binding plan for `remaining` minutes: full focus sessions, a break after
- * each (long after every `longBreakEvery`-th focus), one final remainder
- * focus session (never rounded up), and no break after the last focus.
+ * The binding plan for `remaining` minutes, breaks included: focus, break,
+ * focus, break... until the minutes are used up. The last item is cut to what
+ * is left, so the plan is exactly `remaining` long. `endedFocus` counts the
+ * focus sessions already behind, for the long break.
  */
-export function planPomodoro(remaining: number, settings: PomodoroSettings): PomodoroPlanItem[] {
+export function planPomodoro(
+  remaining: number,
+  settings: PomodoroSettings,
+  endedFocus = 0
+): PomodoroPlanItem[] {
   const plan: PomodoroPlanItem[] = [];
   let left = remaining;
-  let focusCount = 0;
+  let count = endedFocus;
+  const push = (kind: PomodoroPlanItem["kind"], length: number) => {
+    const plannedMinutes = Math.min(length, left);
+    plan.push({ kind, plannedMinutes });
+    left -= plannedMinutes;
+  };
   while (left > 0) {
-    const minutes = Math.min(settings.focus, left);
-    plan.push({ kind: "FOCUS", plannedMinutes: minutes });
-    left -= minutes;
-    focusCount += 1;
-    if (left > 0) {
-      const long = focusCount % settings.longBreakEvery === 0;
-      plan.push({ kind: "BREAK", plannedMinutes: long ? settings.longBreak : settings.shortBreak });
-    }
+    push("FOCUS", settings.focus);
+    count += 1;
+    if (left > 0) push("BREAK", breakLength(count, settings));
   }
   return plan;
 }
@@ -102,16 +112,17 @@ export interface PomodoroSessionFacts {
   overrun: boolean;
 }
 
-/** max(estimate - sum of actual FOCUS minutes, 0). */
+/** Actual minutes of all sessions: breaks count against the estimate too. */
+function loggedMinutes(sessions: readonly PomodoroSessionFacts[]): number {
+  return sessions.reduce((sum, s) => sum + (s.actualMinutes ?? 0), 0);
+}
+
+/** max(estimate - logged minutes, 0). */
 export function remainingMinutes(
   task: { estimateMinutes: number },
   sessions: readonly PomodoroSessionFacts[]
 ): number {
-  const done = sessions.reduce(
-    (sum, s) => (s.kind === "FOCUS" ? sum + (s.actualMinutes ?? 0) : sum),
-    0
-  );
-  return Math.max(task.estimateMinutes - done, 0);
+  return Math.max(task.estimateMinutes - loggedMinutes(sessions), 0);
 }
 
 /** FOCUS sessions marked overrun. */
@@ -119,44 +130,24 @@ export function overrunSessionsUsed(sessions: readonly PomodoroSessionFacts[]): 
   return sessions.filter((s) => s.kind === "FOCUS" && s.overrun).length;
 }
 
-export function planLengthMinutes(plan: readonly PomodoroPlanItem[]): number {
-  return plan.reduce((sum, item) => sum + item.plannedMinutes, 0);
-}
-
 /** A session as the calendar block length needs it (spec-10-3). `actualMinutes` null means running. */
 export interface BlockSessionFacts {
-  kind: "FOCUS" | "BREAK";
   actualMinutes: number | null;
   plannedMinutes: number;
 }
 
 /**
- * Calendar block length (spec-10-3): logged minutes of ended sessions, plus the
- * running session's planned minutes, plus the plan length of the focus minutes
- * still unlogged. No sessions: the plan length. A done Task with logged time is
- * as long as what was logged. Nothing is stored.
+ * Calendar block length (spec-10-3): the estimate, or more once ended and
+ * running sessions have gone past it. A done Task with logged time is as long
+ * as what was logged. Nothing is stored.
  */
 export function blockMinutes(
   task: { estimateMinutes: number; done: boolean },
-  sessions: readonly BlockSessionFacts[],
-  settings: PomodoroSettings
+  sessions: readonly BlockSessionFacts[]
 ): number {
-  let logged = 0;
-  let loggedFocus = 0;
-  let runningMinutes = 0;
-  let runningFocus = 0;
-  for (const s of sessions) {
-    if (s.actualMinutes === null) {
-      runningMinutes += s.plannedMinutes;
-      if (s.kind === "FOCUS") runningFocus += s.plannedMinutes;
-    } else {
-      logged += s.actualMinutes;
-      if (s.kind === "FOCUS") loggedFocus += s.actualMinutes;
-    }
-  }
-  if (task.done && logged + runningMinutes > 0) return logged + runningMinutes;
-  const unlogged = Math.max(task.estimateMinutes - loggedFocus - runningFocus, 0);
-  return logged + runningMinutes + planLengthMinutes(planPomodoro(unlogged, settings));
+  const used = sessions.reduce((sum, s) => sum + (s.actualMinutes ?? s.plannedMinutes), 0);
+  if (task.done && used > 0) return used;
+  return Math.max(task.estimateMinutes, used);
 }
 
 export const startSessionSchema = z.object({
@@ -209,8 +200,7 @@ export function planNextSession(
     if (overrun) return { refusal: "A break cannot be an overrun session." };
     if (remaining <= 0) return { refusal: "No time left on this Task. Edit the estimate to continue." };
     if (endedFocus < 1) return { refusal: "Finish a focus session before a break." };
-    const long = endedFocus % settings.longBreakEvery === 0;
-    return { plannedMinutes: long ? settings.longBreak : settings.shortBreak };
+    return { plannedMinutes: Math.min(breakLength(endedFocus, settings), remaining) };
   }
 
   if (overrun) {
@@ -244,31 +234,8 @@ export interface PomodoroScreenPlan {
   /** Minutes of the Task's estimate not yet logged. */
   remaining: number;
   overrunLeft: number;
-  /** Logged focus minutes exceed the estimate. */
+  /** Logged minutes exceed the estimate. */
   over: boolean;
-}
-
-function planFrom(
-  remaining: number,
-  settings: PomodoroSettings,
-  endedFocus: number
-): PomodoroPlanItem[] {
-  const plan: PomodoroPlanItem[] = [];
-  let left = remaining;
-  let count = endedFocus;
-  while (left > 0) {
-    const minutes = Math.min(settings.focus, left);
-    plan.push({ kind: "FOCUS", plannedMinutes: minutes });
-    left -= minutes;
-    count += 1;
-    if (left > 0) {
-      plan.push({
-        kind: "BREAK",
-        plannedMinutes: count % settings.longBreakEvery === 0 ? settings.longBreak : settings.shortBreak,
-      });
-    }
-  }
-  return plan;
 }
 
 /**
@@ -291,11 +258,7 @@ export function pomodoroScreenPlan(
   const remaining = remainingMinutes(task, sessions);
   const overrunLeft = Math.max(MAX_OVERRUN_SESSIONS - overrunSessionsUsed(sessions), 0);
   const endedFocus = ended.filter((s) => s.kind === "FOCUS" && s.actualMinutes !== null).length;
-  const logged = sessions.reduce(
-    (sum, s) => (s.kind === "FOCUS" ? sum + (s.actualMinutes ?? 0) : sum),
-    0
-  );
-  const over = logged > task.estimateMinutes;
+  const over = loggedMinutes(sessions) > task.estimateMinutes;
 
   const pills: PomodoroPill[] = ended.map((s) => ({
     kind: s.kind,
@@ -317,10 +280,12 @@ export function pomodoroScreenPlan(
     overrunLeft,
     over,
   });
-  const breakFor = (focusCount: number): PomodoroPlanItem => ({
-    kind: "BREAK",
-    plannedMinutes: focusCount % settings.longBreakEvery === 0 ? settings.longBreak : settings.shortBreak,
-  });
+  // A break still owed after the `focusCount`-th focus, then the plan for the rest.
+  const breakThenPlan = (left: number, focusCount: number): PomodoroPlanItem[] => {
+    if (left <= 0) return [];
+    const plannedMinutes = Math.min(breakLength(focusCount, settings), left);
+    return [{ kind: "BREAK", plannedMinutes }, ...planPomodoro(left - plannedMinutes, settings, focusCount)];
+  };
 
   if (running) {
     pills.push({
@@ -331,14 +296,10 @@ export function pomodoroScreenPlan(
     });
     if (running.kind === "FOCUS") {
       const after = running.overrun ? 0 : Math.max(remaining - running.plannedMinutes, 0);
-      if (after > 0) {
-        pills.push(
-          ...upcoming([breakFor(endedFocus + 1), ...planFrom(after, settings, endedFocus + 1)])
-        );
-      }
+      pills.push(...upcoming(breakThenPlan(after, endedFocus + 1)));
       return finish({ kind: "FOCUS", plannedMinutes: running.plannedMinutes, overrun: running.overrun });
     }
-    pills.push(...upcoming(planFrom(remaining, settings, endedFocus)));
+    pills.push(...upcoming(planPomodoro(remaining - running.plannedMinutes, settings, endedFocus)));
     return finish({ kind: "BREAK", plannedMinutes: running.plannedMinutes });
   }
 
@@ -346,8 +307,10 @@ export function pomodoroScreenPlan(
 
   if (remaining > 0) {
     const last = ended[ended.length - 1];
-    const items = planFrom(remaining, settings, endedFocus);
-    const all = last && last.kind === "FOCUS" ? [breakFor(endedFocus), ...items] : items;
+    const all =
+      last?.kind === "FOCUS"
+        ? breakThenPlan(remaining, endedFocus)
+        : planPomodoro(remaining, settings, endedFocus);
     pills.push(...upcoming(all));
     pills[pills.length - all.length]!.state = "current";
     const first = all[0]!;

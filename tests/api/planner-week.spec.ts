@@ -74,7 +74,6 @@ test.describe("GET /api/planner/tasks/week", () => {
   }) => {
     const base = baseURL ?? "http://localhost:3100";
     const s = await newUser(playwright, base);
-    // Defaults (focus 25, short break 5): 90 min = 25 + 5 + 25 + 5 + 25 + 5 + 15 = 105.
     const plain = await add(s, base, { estimateMinutes: 90, startTime: "19:00" });
     const untimed = await add(s, base, { estimateMinutes: 25, localDay: "2026-11-22" });
     const monday = await add(s, base, { estimateMinutes: 30, localDay: "2026-11-16", startTime: "08:00" });
@@ -89,23 +88,10 @@ test.describe("GET /api/planner/tasks/week", () => {
       expect(ids).not.toContain(before.id);
       expect(ids).not.toContain(after.id);
       const byId = Object.fromEntries(week.map((t) => [t.id, t]));
-      expect(byId[plain.id]).toMatchObject({ startTime: "19:00", planMinutes: 105 });
+      expect(byId[plain.id]).toMatchObject({ startTime: "19:00", planMinutes: 90 });
       expect(byId[untimed.id]).toMatchObject({ startTime: null, planMinutes: 25 });
-      expect(byId[monday.id]).toMatchObject({ planMinutes: 35 });
+      expect(byId[monday.id]).toMatchObject({ planMinutes: 30 });
     }
-  });
-
-  test("plan length follows the Pomodoro settings of the user", async ({ playwright, baseURL }) => {
-    const base = baseURL ?? "http://localhost:3100";
-    const s = await newUser(playwright, base);
-    await prisma.user.update({
-      where: { id: s.userId },
-      data: { pomodoroSettings: { focus: 50, shortBreak: 10, longBreak: 20, longBreakEvery: 4 } },
-    });
-    const t = await add(s, base, { estimateMinutes: 100, startTime: "09:00" });
-    const week = (await (await s.request.get(`${base}/api/planner/tasks/week?start=${DAY}`)).json())
-      .data as Week;
-    expect(week.find((x) => x.id === t.id)?.planMinutes).toBe(110);
   });
 
   test("never returns the Tasks of another user", async ({ playwright, baseURL }) => {

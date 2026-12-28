@@ -27,8 +27,9 @@ export function toSessionSummary(row: SessionRow): SessionSummary {
 /**
  * Ends a session inside a transaction (spec-9-2). Locks the Task row then the
  * user row (same order as `done`), re-reads the session so a racing end is a
- * no-op, and for a FOCUS session with >= 1 actual minute writes one
- * FOCUS_SESSION XpEvent, the cached `cultivationXp` and `Task.loggedMinutes`.
+ * no-op, adds the actual minutes (breaks too) to `Task.loggedMinutes`, and
+ * for a FOCUS session with >= 1 actual minute writes one FOCUS_SESSION
+ * XpEvent and the cached `cultivationXp`.
  * `endedAt` is supplied by the caller (route: now; sweep: the planned end);
  * `completed` counts the full planned length.
  */
@@ -82,6 +83,8 @@ export async function endSessionTx(
       where: { id: userId },
       data: { cultivationXp: applyXpDelta(current.cultivationXp, xp) },
     });
+  }
+  if (actualMinutes >= 1) {
     await tx.task.update({
       where: { id: session.taskId },
       data: { loggedMinutes: { increment: actualMinutes } },

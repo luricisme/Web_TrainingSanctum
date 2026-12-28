@@ -1,6 +1,5 @@
 import { prisma, type Prisma } from "@training-sanctum/db";
 import {
-  type PomodoroSettings,
   type RecurrenceRule,
   type TaskSummary,
   type WeekTaskSummary,
@@ -53,14 +52,13 @@ export function toTaskSummary(row: TaskRow, timeZone: string): TaskSummary {
 /** A Task for the calendar: the summary plus its block length and live state (AD-17), computed here. */
 export function toCalendarTask(
   row: WeekTaskRow,
-  timeZone: string,
-  settings: PomodoroSettings
+  timeZone: string
 ): WeekTaskSummary {
   const running = row.sessions.find((s) => s.endedAt === null) ?? null;
   const doneMinutes = row.sessions.reduce((sum, s) => sum + (s.actualMinutes ?? 0), 0);
   return {
     ...toTaskSummary(row, timeZone),
-    planMinutes: blockMinutes(row, row.sessions, settings),
+    planMinutes: blockMinutes(row, row.sessions),
     doneMinutes,
     running: running
       ? { startedAt: running.startedAt.toISOString(), plannedMinutes: running.plannedMinutes }
