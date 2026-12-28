@@ -7,7 +7,6 @@ import {
   localDateTimeToInstant,
   overrunSessionsUsed,
   parsePomodoroSettings,
-  planLengthMinutes,
   planNextSession,
   planPomodoro,
   pomodoroScreenPlan,
@@ -29,7 +28,8 @@ describe("planPomodoro (spec-9-1)", () => {
   const shape = (remaining: number, settings = D) =>
     planPomodoro(remaining, settings).map((i) => i.plannedMinutes);
 
-  it("plans 90 minutes as 25-5-25-5-25-5-15", () => {
+  it("fits focus and breaks inside the estimate", () => {
+    expect(shape(60)).toEqual([25, 5, 25, 5]);
     expect(planPomodoro(90, D)).toEqual([
       { kind: "FOCUS", plannedMinutes: 25 },
       { kind: "BREAK", plannedMinutes: 5 },
@@ -37,30 +37,27 @@ describe("planPomodoro (spec-9-1)", () => {
       { kind: "BREAK", plannedMinutes: 5 },
       { kind: "FOCUS", plannedMinutes: 25 },
       { kind: "BREAK", plannedMinutes: 5 },
-      { kind: "FOCUS", plannedMinutes: 15 },
     ]);
-    expect(planLengthMinutes(planPomodoro(90, D))).toBe(105);
   });
   it("handles the edges", () => {
     expect(shape(0)).toEqual([]);
     expect(shape(-5)).toEqual([]);
     expect(shape(10)).toEqual([10]);
     expect(shape(25)).toEqual([25]);
-    expect(shape(50)).toEqual([25, 5, 25]);
-    expect(shape(100)).toEqual([25, 5, 25, 5, 25, 5, 25]);
+    expect(shape(28)).toEqual([25, 3]);
+    expect(shape(50)).toEqual([25, 5, 20]);
   });
   it("puts the long break after every longBreakEvery-th focus session", () => {
-    // Rule: a long break after every 2nd focus (the spec matrix row lists a short break after the 4th; see report).
-    expect(shape(125, { ...D, longBreakEvery: 2 })).toEqual([25, 5, 25, 15, 25, 5, 25, 15, 25]);
-    expect(shape(125, { ...D, longBreakEvery: 4 })).toEqual([25, 5, 25, 5, 25, 5, 25, 15, 25]);
+    expect(shape(125, { ...D, longBreakEvery: 2 })).toEqual([25, 5, 25, 15, 25, 5, 25]);
+    expect(shape(125, { ...D, longBreakEvery: 4 })).toEqual([25, 5, 25, 5, 25, 5, 25, 10]);
   });
 });
 
 describe("remainingMinutes / overrunSessionsUsed (spec-9-1)", () => {
   const f = (actualMinutes: number | null, overrun = false) => ({ kind: "FOCUS" as const, actualMinutes, overrun });
-  it("subtracts focus minutes only", () => {
+  it("subtracts focus and break minutes", () => {
     const sessions = [f(25), f(20), { kind: "BREAK" as const, actualMinutes: 5, overrun: false }];
-    expect(remainingMinutes({ estimateMinutes: 90 }, sessions)).toBe(45);
+    expect(remainingMinutes({ estimateMinutes: 90 }, sessions)).toBe(40);
   });
   it("never goes below zero", () => {
     expect(remainingMinutes({ estimateMinutes: 30 }, [f(25), f(25)])).toBe(0);
@@ -248,12 +245,12 @@ describe("pomodoroScreenPlan (spec-9-3)", () => {
 
   it("plans 40 left of a 90 estimate as 25 5 15", () => {
     const fresh = run(40, []);
-    expect(shape(fresh)).toEqual(["F25", "B5", "F15"]);
+    expect(shape(fresh)).toEqual(["F25", "B5", "F10"]);
     expect(fresh.next).toEqual({ kind: "FOCUS", plannedMinutes: 25, overrun: false });
     expect(fresh.pills[0]!.state).toBe("current");
     const after = run(90, [sum(1, "FOCUS", 25), sum(2, "FOCUS", 25)]);
     expect(after.remaining).toBe(40);
-    expect(shape(after)).toEqual(["B5", "F25", "B5", "F15"]);
+    expect(shape(after)).toEqual(["B5", "F25", "B5", "F5"]);
   });
   it("offers the break after a focus and a focus after the break", () => {
     expect(run(90, [sum(1, "FOCUS", 25)]).next).toEqual({ kind: "BREAK", plannedMinutes: 5 });
@@ -267,7 +264,7 @@ describe("pomodoroScreenPlan (spec-9-3)", () => {
     const p = run(50, [sum(1, "FOCUS", 10)]);
     expect(p.remaining).toBe(40);
     expect(p.next.kind).toBe("BREAK");
-    expect(shape(p)).toEqual(["B5", "F25", "B5", "F15"]);
+    expect(shape(p)).toEqual(["B5", "F25", "B5", "F5"]);
   });
   it("shows the running session as current and the rest upcoming", () => {
     const p = run(60, [sum(1, "FOCUS", null)]);
@@ -277,7 +274,6 @@ describe("pomodoroScreenPlan (spec-9-3)", () => {
       "upcoming:B5",
       "upcoming:F25",
       "upcoming:B5",
-      "upcoming:F10",
     ]);
   });
   it("asks Done? when nothing remains, then offers overrun until the cap", () => {
@@ -363,7 +359,6 @@ describe("pomodoroScreenPlan parity and branches (spec-9-3)", () => {
       "current:B5",
       "upcoming:F25",
       "upcoming:B5",
-      "upcoming:F10",
     ]);
   });
 
@@ -402,31 +397,23 @@ describe("blockMinutes (spec-10-3)", () => {
   const ended = (kind: "FOCUS" | "BREAK", actualMinutes: number) => ({ kind, actualMinutes, plannedMinutes: actualMinutes });
   const running = (plannedMinutes: number, kind: "FOCUS" | "BREAK" = "FOCUS") => ({ kind, actualMinutes: null, plannedMinutes });
 
-  it("keeps the plan length with no sessions", () => {
-    expect(blockMinutes({ estimateMinutes: 90, done: false }, [], D)).toBe(105);
-    expect(blockMinutes({ estimateMinutes: 90, done: true }, [], D)).toBe(105);
+  it("is the estimate with no sessions", () => {
+    expect(blockMinutes({ estimateMinutes: 90, done: false }, [])).toBe(90);
+    expect(blockMinutes({ estimateMinutes: 90, done: true }, [])).toBe(90);
   });
   it("is the logged time for a Task done as planned", () => {
     const s = [ended("FOCUS", 25), ended("BREAK", 5), ended("FOCUS", 25)];
-    expect(blockMinutes({ estimateMinutes: 50, done: true }, s, D)).toBe(55);
+    expect(blockMinutes({ estimateMinutes: 60, done: true }, s)).toBe(55);
   });
-  it("adds an overrun session", () => {
+  it("grows past the estimate with an overrun session", () => {
     const s = [ended("FOCUS", 25), ended("BREAK", 5), ended("FOCUS", 25), ended("FOCUS", 25)];
-    expect(blockMinutes({ estimateMinutes: 50, done: false }, s, D)).toBe(80);
+    expect(blockMinutes({ estimateMinutes: 60, done: false }, s)).toBe(80);
   });
   it("shortens when stopped early and done", () => {
-    expect(blockMinutes({ estimateMinutes: 60, done: true }, [ended("FOCUS", 10)], D)).toBe(10);
+    expect(blockMinutes({ estimateMinutes: 60, done: true }, [ended("FOCUS", 10)])).toBe(10);
   });
-  it("is logged plus the remaining plan when stopped early and open", () => {
-    // 10 logged, 50 focus minutes left = 25 + 5 + 25 = 55.
-    expect(blockMinutes({ estimateMinutes: 60, done: false }, [ended("FOCUS", 10)], D)).toBe(65);
-  });
-  it("counts the running session at its planned length", () => {
-    // Running 25 of a 50 plan: 25 running + 25 left (no break counted between).
-    expect(blockMinutes({ estimateMinutes: 50, done: false }, [running(25)], D)).toBe(50);
-  });
-  it("does not treat a running break as focus", () => {
-    const s = [ended("FOCUS", 25), running(5, "BREAK")];
-    expect(blockMinutes({ estimateMinutes: 50, done: false }, s, D)).toBe(55);
+  it("stays at the estimate when open and within it", () => {
+    expect(blockMinutes({ estimateMinutes: 60, done: false }, [ended("FOCUS", 10)])).toBe(60);
+    expect(blockMinutes({ estimateMinutes: 60, done: false }, [ended("FOCUS", 25), running(5, "BREAK")])).toBe(60);
   });
 });

@@ -95,7 +95,7 @@ test("start, stop early, run out, Done: the plan follows the server", async ({ p
   await page.keyboard.press("Space");
   await expect(page.getByText("Break · 5:00")).toBeVisible();
 
-  // The break and the remainder (30 min left) run out on the server.
+  // The break and the last focus (30 min left) run out on the server.
   await page.getByRole("button", { name: "Start", exact: true }).click();
   await expect(page.getByRole("button", { name: "Stop" })).toBeVisible();
   await age(taskId!, 6);
@@ -106,17 +106,7 @@ test("start, stop early, run out, Done: the plan follows the server", async ({ p
   await age(taskId!, 26);
   await page.reload();
 
-  // 10 + 25 = 35 logged of 40: a 5-minute remainder is still planned.
-  await expect(page.getByText("Break · 5:00")).toBeVisible();
-  await page.getByRole("button", { name: "Start", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Stop" })).toBeVisible();
-  await age(taskId!, 6);
-  await page.reload();
-  await page.getByRole("button", { name: "Start", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Stop" })).toBeVisible();
-  await age(taskId!, 6);
-  await page.reload();
-
+  // 10 focus + 5 break + 25 focus = 40 of 40: the estimate is used up.
   const heading = page.getByRole("heading", { name: "Done?" });
   await expect(heading).toBeVisible();
   await shoot(page, "pomodoro-done-card");

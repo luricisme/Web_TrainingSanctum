@@ -75,12 +75,12 @@ test("calendar: blocks of plan length, conflicts, tray, keyboard and mobile day"
   await page.getByRole("radio", { name: "Calendar" }).click();
   await page.waitForURL("/planner/calendar");
 
-  const read = page.getByRole("group", { name: /^Read chapter 3, [A-Za-z]+ \d+ [A-Za-z]+, 19:00 to 20:45, 105 minutes, Study/ });
+  const read = page.getByRole("group", { name: /^Read chapter 3, [A-Za-z]+ \d+ [A-Za-z]+, 19:00 to 20:30, 90 minutes, Study/ });
   await expect(read).toBeVisible();
-  await expect(read).toContainText("105 min");
+  await expect(read).toContainText("90 min");
   await expect(read).toContainText("Conflict");
   await expect(read).toHaveAttribute("data-conflict", "true");
-  const mock = page.getByRole("group", { name: /^Mock test, [A-Za-z]+ \d+ [A-Za-z]+, 20:00 to 21:10, 70 minutes, Work, conflict/ });
+  const mock = page.getByRole("group", { name: /^Mock test, [A-Za-z]+ \d+ [A-Za-z]+, 20:00 to 21:00, 60 minutes, Work, conflict/ });
   await expect(mock).toContainText("Conflict");
   const walk = page.getByRole("group", { name: /^Walk, [A-Za-z]+ \d+ [A-Za-z]+, 07:00 to 07:25/ });
   await expect(walk).not.toContainText("Conflict");
@@ -97,11 +97,11 @@ test("calendar: blocks of plan length, conflicts, tray, keyboard and mobile day"
   expect(Math.abs(a.width - b.width)).toBeLessThan(2);
   expect(a.x + a.width).toBeLessThanOrEqual(b.x + 1);
 
-  // Length and position follow the plan: 105 vs 70 minutes, 60 minutes apart.
+  // Length and position follow the plan: 90 vs 60 minutes, 60 minutes apart.
   expect(a.height / b.height).toBeGreaterThan(1.4);
   expect(a.height / b.height).toBeLessThan(1.6);
-  expect((b.y - a.y) / a.height).toBeGreaterThan(0.5);
-  expect((b.y - a.y) / a.height).toBeLessThan(0.65);
+  expect((b.y - a.y) / a.height).toBeGreaterThan(0.6);
+  expect((b.y - a.y) / a.height).toBeLessThan(0.72);
 
   // Done: half opacity and "done" in the label, block and chip alike.
   const doneBlock = page.getByRole("group", { name: /^Done block, .*, done$/ });
@@ -112,9 +112,9 @@ test("calendar: blocks of plan length, conflicts, tray, keyboard and mobile day"
   // Past midnight: the block continues into the next day column.
   const late = page.getByRole("group", { name: /^Late work, .*23:00 to 24:00/ });
   await expect(late).toHaveCount(1);
-  const cont = page.getByRole("group", { name: /^Late work, .*continued from the day before until 00:45/ });
+  const cont = page.getByRole("group", { name: /^Late work, .*continued from the day before until 00:30/ });
   await expect(cont).toHaveCount(1);
-  await expect(cont).toContainText("continues, 45 min");
+  await expect(cont).toContainText("continues, 30 min");
 
   // The tray holds the timeless Task, no block.
   const chip = page.getByRole("group", { name: /^Plan the week, [A-Za-z]+ \d+ [A-Za-z]+, no start time/ });
