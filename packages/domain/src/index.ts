@@ -35,5 +35,6 @@ export * from "./invitations";
 export * from "./music";
 export * from "./task-categories";
 export * from "./pomodoro";
+export * from "./recurrence";
 export * from "./tasks";
 export * from "./calendar";

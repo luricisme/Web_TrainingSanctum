@@ -356,9 +356,40 @@ test.describe("GET /api/admin/users/[id]/export", () => {
           endedAt: new Date("2026-11-17T08:25:00.000Z"),
         },
       });
+      const series = await prisma.taskSeries.create({
+        data: {
+          userId: user.id,
+          categoryId: category.id,
+          title: "Stretch",
+          rule: { freq: "WEEKLY", interval: 2, weekdays: [1, 3] },
+          startDay: new Date("2026-11-18T00:00:00.000Z"),
+          startTime: "07:30",
+          estimateMinutes: 10,
+          skippedDays: [new Date("2026-11-30T00:00:00.000Z")],
+        },
+      });
+      await prisma.task.update({
+        where: { id: task.id },
+        data: { seriesId: series.id, seriesDay: new Date("2026-11-18T00:00:00.000Z") },
+      });
       const res = await request.get(`${base}/api/admin/users/${user.id}/export`);
       expect(res.status()).toBe(200);
       const parsed = backupExportSchema.parse(await res.json());
+      expect(parsed.planner.series).toEqual([
+        expect.objectContaining({
+          id: series.id,
+          categoryId: category.id,
+          title: "Stretch",
+          rule: { freq: "WEEKLY", interval: 2, weekdays: [1, 3] },
+          startDay: "2026-11-18",
+          endDay: null,
+          startTime: "07:30",
+          estimateMinutes: 10,
+          musicTrack: null,
+          skippedDays: ["2026-11-30"],
+        }),
+      ]);
+      expect(parsed.planner.tasks[0]).toMatchObject({ seriesId: series.id, seriesDay: "2026-11-18" });
       // The stored settings predate autoStartNext, so it reads as off.
       expect(parsed.planner.settings).toEqual({
         focus: 30,

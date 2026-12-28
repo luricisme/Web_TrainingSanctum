@@ -2,7 +2,7 @@
 title: Training Sanctum — Flashcards PRD
 status: final
 created: 2026-10-29
-updated: 2026-11-17
+updated: 2026-12-28
 ---
 
 # PRD: Training Sanctum — Flashcards
@@ -75,7 +75,8 @@ Flashcards and spaced repetition were module 1 and shipped first (FR-1 … FR-21
 - **Focus Session / Break** — One timed block of the plan. A Focus Session's actual minutes are logged against the Task; a Break is not.
 - **Overrun Session** — A Focus Session added after the plan ended, at the user's request, at most twice per Task (FR-24).
 - **Unscheduled Task** — A Task with a day but no start time; shown in the calendar's unscheduled tray, not on the grid.
-- **Overdue Task** — An open Task whose day is before today.
+- **Repeating Task** — A Task with a repeat rule. Each day the rule names gets its own ordinary Task (an **occurrence**), with its own status, logged minutes and XP. *(Sprint Change 2026-12-28.)*
+- **Overdue Task** — An open Task whose day is before today. An occurrence of a Repeating Task is never overdue.
 - **Owner** — The user who created a Class (`Class.userId`). Only the Owner changes its content, colour, Folders, Flashcards and Cards, and only the Owner invites or removes Members. *(Sprint Change 2026-11-17.)*
 - **Member** — A user who accepted an Invitation to a Class. A Member studies the Class — viewer, Learn, Review — and can leave it; nothing else.
 - **Learner** — The Owner or a Member of a Class. Every Learner has their own two Scheduling Records per Card in that Class.
@@ -329,7 +330,7 @@ An **admin** can export the full Card + Scheduling Record + cultivation history 
 - Export completes and produces a file containing every Class, every Folder, every Flashcard (with its Folder), every Card (with its Flashcard), both Scheduling Records per Card, and the cultivation history, sufficient to reconstruct state.
 - The export includes each Scheduling Record's `firstGradedAt`, so a restore (FR-14) preserves which Cards are learned versus unlearned.
 - The export includes the user's study-directions setting (FR-18).
-- The export includes the user's Planner data: Categories, Tasks, Pomodoro sessions and settings (Sprint Change 2026-11-16); FR-14 restores it.
+- The export includes the user's Planner data: Categories, Tasks, repeat rules, Pomodoro sessions and settings (Sprint Change 2026-11-16, 2026-12-28); FR-14 restores it.
 - The export covers the Classes the user **owns** (content, the user's Scheduling Records, Member emails) and lists the Shared Classes they are a Member of by name and Owner email only; a Member's Scheduling Records in a Shared Class are not exported. *(Sprint Change 2026-11-17.)*
 
 **Feature-specific NFRs:**
@@ -386,15 +387,18 @@ An admin has an **Admin** item in the menu, in addition to every feature a norma
 
 #### FR-22: Task categories and tasks
 
-A user can create, rename, recolour and delete Task Categories, and create, edit, complete, reopen and delete Tasks. A Task has a title, one Category, a local day, an optional start time, and an estimate in whole minutes.
+A user can create, rename, recolour and delete Task Categories, and create, edit, complete, reopen and delete Tasks. A Task has a title, one Category, a local day, an optional start time, and an estimate in whole minutes. It can repeat. *(Sprint Change 2026-12-28.)*
 
 **Consequences (testable):**
 - Title, Category, day and estimate (≥ 5 minutes) are required; start time is optional.
 - Deleting a Category asks what to do with its Tasks: move them to another Category (default when one exists) or delete them with their sessions. Atomic.
 - The Tasks segment shows one local day at a time (today by default), its Tasks in order, each with Category colour, estimate and logged minutes, and a mono "actual / estimate".
-- Open Tasks on past days are **overdue**. The Tasks segment shows "N overdue" and one action, "Move all to today", which sets each overdue Task's day to today (start time kept if set). Nothing moves on its own, ever.
+- Open Tasks on past days are **overdue**, except occurrences of a Repeating Task. The Tasks segment shows "N overdue" and one action, "Move all to today", which sets each overdue Task's day to today (start time kept if set). Nothing moves on its own, ever.
 - Marking a Task done writes one XP event (FR-12); reopening it does not take the XP back, and marking it done again never awards again.
 - A Task belongs to the local day of its start time even when its plan runs past midnight (`User.timezone`, FR-12).
+- A Task can repeat: daily; weekly on its weekday; monthly on its nth weekday, or on the last one; annually on its date; every weekday (Monday to Friday); or **Custom**: every N days, weeks (on chosen weekdays), months (by date, nth or last weekday) or years, ending never, on a date, or after a number of occurrences. The first occurrence is always the Task's own day. A date a month or year does not have (the 31st, 29 February) is skipped. *(Sprint Change 2026-12-28.)*
+- Every occurrence shows on its day in Tasks and Calendar, past or future. A missed one stays on its day, is never counted as overdue and never moved by "Move all to today".
+- Editing or deleting an occurrence asks for its scope: **this task**, or **this and following tasks**. Earlier occurrences never change, and a later one that is done or has logged minutes is never deleted. Moving, reordering or completing an occurrence affects only that one.
 
 #### FR-23: Pomodoro plan and timer
 
@@ -481,7 +485,7 @@ An Owner invites a user by the email of an existing account; the invitee accepts
 - A Task that links to a Card, Flashcard, Folder or Class, or an estimate derived from due cards. *(Planner, Sprint Change 2026-11-16.)*
 - A Planner quest, penalty, or any Task rule that reads whether a day was "good".
 - Automatic rollover of unfinished Tasks, chain-pushing of calendar blocks, or blocking a start because of a conflict — the user moves things.
-- Recurring tasks, reminders or notifications, time tracking outside a Pomodoro, and sub-tasks.
+- Reminders or notifications, time tracking outside a Pomodoro, and sub-tasks. *(Recurring tasks moved into scope by Sprint Change 2026-12-28, FR-22.)*
 - Music from YouTube, Spotify, uploads or bundled files; a second catalogue adapter (additive later).
 - Manual editing of a Scheduling Record's `interval`/`ease_factor`/`next_review_date`, or a "reset this card's progress" action — v1 scheduling state only changes through FR-8's grading flow.
 - A daily new-card cap or settings for it (removed with FR-10; new Cards are introduced only through Learn, FR-17).

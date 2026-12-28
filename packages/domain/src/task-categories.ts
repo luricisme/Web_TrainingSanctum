@@ -57,5 +57,7 @@ export interface TaskCategorySummary {
   name: string;
   color: ClassColor;
   taskCount: number;
+  /** Repeat rules that still have days to come. */
+  seriesCount: number;
   musicTrack: MusicTrackRef | null;
 }

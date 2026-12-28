@@ -7,7 +7,8 @@ import {
 } from "@training-sanctum/domain";
 import { requirePlannerSession } from "@/lib/planner-sessions";
 import { ok, validationFailure } from "@/lib/api-response";
-import { toCalendarTask, weekTaskInclude } from "@/lib/planner-tasks";
+import { createOccurrences } from "@/lib/planner-series";
+import { toCalendarTask, toDate, weekTaskInclude } from "@/lib/planner-tasks";
 
 /** The Monday-to-Sunday week containing `?start=`, each Task with its plan length. */
 export async function GET(request: Request): Promise<Response> {
@@ -25,14 +26,9 @@ export async function GET(request: Request): Promise<Response> {
     select: { timezone: true, pomodoroSettings: true },
   });
   const settings = parsePomodoroSettings(user.pomodoroSettings);
+  await createOccurrences(userId, user.timezone, days);
   const rows = await prisma.task.findMany({
-    where: {
-      userId,
-      localDay: {
-        gte: new Date(`${days[0]}T00:00:00.000Z`),
-        lte: new Date(`${days[6]}T00:00:00.000Z`),
-      },
-    },
+    where: { userId, localDay: { gte: toDate(days[0]!), lte: toDate(days[6]!) } },
     include: weekTaskInclude,
   });
   rows.sort(compareTasks);

@@ -6,6 +6,7 @@
 import { z } from "zod";
 import type { ClassColor } from "./classes";
 import { musicTrackSchema, type MusicTrackRef } from "./music";
+import { RECURRENCE_END_MESSAGE, recurrenceSchema, type RecurrenceRule } from "./recurrence";
 
 export const TASK_TITLE_MAX_LENGTH = 120;
 export const TASK_MIN_ESTIMATE_MINUTES = 5;
@@ -43,18 +44,29 @@ export const categoryIdSchema = z
   .string({ error: "Choose a category." })
   .min(1, "Choose a category.");
 
-export const createTaskSchema = z.object({
-  title: taskTitleSchema,
-  categoryId: categoryIdSchema,
-  localDay: localDaySchema,
-  startTime: startTimeSchema.nullish(),
-  estimateMinutes: estimateMinutesSchema,
-  musicTrack: musicTrackSchema.nullish(),
-});
+export const createTaskSchema = z
+  .object({
+    title: taskTitleSchema,
+    categoryId: categoryIdSchema,
+    localDay: localDaySchema,
+    startTime: startTimeSchema.nullish(),
+    estimateMinutes: estimateMinutesSchema,
+    musicTrack: musicTrackSchema.nullish(),
+    recurrence: recurrenceSchema.nullish(),
+  })
+  .refine((v) => !v.recurrence?.endDay || v.recurrence.endDay >= v.localDay, {
+    path: ["recurrence"],
+    message: RECURRENCE_END_MESSAGE,
+  });
+
+/** What an edit or delete of an occurrence reaches: it alone, or it and the later ones. */
+export const taskScopeSchema = z.enum(["one", "following"]).default("one");
+export type TaskScope = z.infer<typeof taskScopeSchema>;
 
 /**
  * Edit: any of the fields; `startTime: null` clears the time. `done: false`
- * reopens (done itself goes through `POST .../done`).
+ * reopens (done itself goes through `POST .../done`). `recurrence` (null
+ * stops repeating) always reaches this and following, whatever the `scope`.
  */
 export const updateTaskSchema = z
   .object({
@@ -66,8 +78,10 @@ export const updateTaskSchema = z
     done: z.literal(false).optional(),
     inProgress: z.boolean().optional(),
     musicTrack: musicTrackSchema.nullable().optional(),
+    recurrence: recurrenceSchema.nullable().optional(),
+    scope: taskScopeSchema,
   })
-  .refine((v) => Object.values(v).some((x) => x !== undefined), {
+  .refine((v) => Object.entries(v).some(([key, x]) => key !== "scope" && x !== undefined), {
     message: "Provide at least one field to change.",
   });
 
@@ -104,6 +118,8 @@ export interface TaskSummary {
   inProgress: boolean;
   /** Overrides the Category's track; null inherits it. */
   musicTrack: MusicTrackRef | null;
+  /** The repeat rule and its last day (null: no end), or null for a Task that does not repeat. */
+  recurrence: { rule: RecurrenceRule; endDay: string | null } | null;
 }
 
 export type TaskStatus = "TODO" | "IN_PROGRESS" | "DONE";

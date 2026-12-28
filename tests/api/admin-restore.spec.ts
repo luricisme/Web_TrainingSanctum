@@ -489,10 +489,25 @@ async function seedPlanner(userId: string) {
   await prisma.taskCategory.create({
     data: { userId, name: "Home", color: "MINT", createdAt: new Date("2026-11-02T00:00:00Z") },
   });
+  const series = await prisma.taskSeries.create({
+    data: {
+      userId,
+      categoryId: study.id,
+      title: "Read",
+      rule: { freq: "MONTHLY", interval: 1, on: { nth: 3, weekday: 2 } },
+      startDay: new Date("2026-11-17T00:00:00.000Z"),
+      endDay: new Date("2027-11-16T00:00:00.000Z"),
+      startTime: "09:00",
+      estimateMinutes: 60,
+      skippedDays: [new Date("2026-12-15T00:00:00.000Z")],
+    },
+  });
   const task = await prisma.task.create({
     data: {
       userId,
       categoryId: study.id,
+      seriesId: series.id,
+      seriesDay: new Date("2026-11-17T00:00:00.000Z"),
       title: "Read",
       localDay: new Date("2026-11-17T00:00:00.000Z"),
       estimateMinutes: 60,
@@ -526,7 +541,7 @@ async function seedPlanner(userId: string) {
 }
 
 test.describe("restore with Planner data", () => {
-  test("an older planner file without musicTrack or inProgress restores with null and false", async ({ playwright, baseURL }) => {
+  test("an older planner file without musicTrack, inProgress or repeat rules restores with null, false and none", async ({ playwright, baseURL }) => {
     const base = baseURL ?? FALLBACK_BASE;
     const admin = await adminSession(playwright, base);
     const user = await seedUser(`restore-nomusic-${randomUUID()}@example.test`);
@@ -536,13 +551,18 @@ test.describe("restore with Planner data", () => {
       for (const row of [...old.planner.categories, ...old.planner.tasks]) {
         delete (row as { musicTrack?: unknown }).musicTrack;
         delete (row as { inProgress?: unknown }).inProgress;
+        delete (row as { seriesId?: unknown }).seriesId;
+        delete (row as { seriesDay?: unknown }).seriesDay;
       }
+      delete (old.planner as { series?: unknown }).series;
       const res = await post(admin, base, user.id, { confirm: true, backup: old });
       expect(res.status()).toBe(200);
       const after = await exportOf(admin, base, user.id);
       expect(after.planner.categories.map((c) => c.musicTrack)).toEqual([null, null]);
       expect(after.planner.tasks.map((t) => t.musicTrack)).toEqual([null]);
       expect(after.planner.tasks.map((t) => t.inProgress)).toEqual([false]);
+      expect(after.planner.tasks.map((t) => [t.seriesId, t.seriesDay])).toEqual([[null, null]]);
+      expect(after.planner.series).toEqual([]);
     } finally {
       await prisma.user.deleteMany({ where: { id: user.id } });
     }
@@ -569,7 +589,7 @@ test.describe("restore with Planner data", () => {
 
       const res = await post(admin, base, user.id, { confirm: true, backup: before });
       expect(res.status()).toBe(200);
-      expect((await res.json()).data).toMatchObject({ taskCategories: 2, tasks: 1, pomodoroSessions: 2 });
+      expect((await res.json()).data).toMatchObject({ taskCategories: 2, taskSeries: 1, tasks: 1, pomodoroSessions: 2 });
 
       const after = await exportOf(admin, base, user.id);
       expect(shape(after)).toEqual(shape(before));
@@ -579,12 +599,20 @@ test.describe("restore with Planner data", () => {
       ]);
       expect(after.planner.tasks.map((t) => t.musicTrack)).toEqual([{ source: "jamendo", trackId: "222" }]);
       expect(after.planner.tasks.map((t) => t.inProgress)).toEqual([true]);
+      const [rule] = after.planner.series;
+      expect(rule).toEqual({
+        ...before.planner.series[0],
+        id: rule!.id,
+        categoryId: after.planner.categories[0]!.id,
+      });
+      expect(after.planner.tasks.map((t) => [t.seriesId, t.seriesDay])).toEqual([[rule!.id, "2026-11-17"]]);
       const oldIds = new Set([
+        ...before.planner.series.map((x) => x.id),
         ...before.planner.categories.map((c) => c.id),
         ...before.planner.tasks.map((t) => t.id),
         ...before.planner.sessions.map((x) => x.id),
       ]);
-      for (const row of [...after.planner.categories, ...after.planner.tasks, ...after.planner.sessions]) {
+      for (const row of [...after.planner.categories, ...after.planner.series, ...after.planner.tasks, ...after.planner.sessions]) {
         expect(oldIds.has(row.id)).toBe(false);
       }
       expect(after.cultivation.xp).toBe(120);
@@ -634,7 +662,9 @@ test.describe("restore with Planner data", () => {
       noTask.planner.sessions[0].taskId = "missing";
       const twoOpen = structuredClone(backup);
       twoOpen.planner.sessions[0].endedAt = null;
-      for (const bad of [noCategory, noTask, twoOpen]) {
+      const noSeries = structuredClone(backup);
+      noSeries.planner.tasks[0].seriesId = "missing";
+      for (const bad of [noCategory, noTask, twoOpen, noSeries]) {
         const res = await post(admin, base, user.id, { confirm: true, backup: bad });
         expect(res.status()).toBe(422);
         expect((await res.json()).error.code).toBe("BACKUP_INVALID");

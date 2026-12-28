@@ -2,11 +2,13 @@ import { prisma, Prisma } from "@training-sanctum/db";
 import { compareTasks, createTaskSchema, taskDayQuerySchema } from "@training-sanctum/domain";
 import { requirePlannerSession } from "@/lib/planner-sessions";
 import { logOperation } from "@/lib/log";
-import { fail, ok, readJson, validationFailure } from "@/lib/api-response";
+import { HttpError, fail, ok, readJson, validationFailure } from "@/lib/api-response";
+import { createOccurrences, endDayFor } from "@/lib/planner-series";
 import {
   ownsCategory,
   startAtFor,
   taskInclude,
+  toDate,
   toTaskSummary,
   userTimezone,
 } from "@/lib/planner-tasks";
@@ -21,8 +23,9 @@ export async function GET(request: Request): Promise<Response> {
   if (!parsed.success) return validationFailure(parsed.error);
 
   const tz = await userTimezone(userId);
+  await createOccurrences(userId, tz, [parsed.data.day]);
   const rows = await prisma.task.findMany({
-    where: { userId, localDay: new Date(`${parsed.data.day}T00:00:00.000Z`) },
+    where: { userId, localDay: toDate(parsed.data.day) },
     include: taskInclude,
   });
   rows.sort(compareTasks);
@@ -47,18 +50,46 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   const tz = await userTimezone(userId);
-  const created = await prisma.task.create({
-    data: {
-      userId,
-      categoryId: input.categoryId,
-      title: input.title,
-      localDay: new Date(`${input.localDay}T00:00:00.000Z`),
-      startAt: startAtFor(input.localDay, input.startTime ?? null, tz),
-      estimateMinutes: input.estimateMinutes,
-      musicTrack: input.musicTrack ?? Prisma.JsonNull,
-    },
-    include: taskInclude,
-  });
-  logOperation("planner.task.create", { taskId: created.id, localDay: input.localDay });
-  return ok(toTaskSummary(created, tz), 201);
+  const localDay = toDate(input.localDay);
+  const shared = {
+    userId,
+    categoryId: input.categoryId,
+    title: input.title,
+    estimateMinutes: input.estimateMinutes,
+    musicTrack: input.musicTrack ?? Prisma.JsonNull,
+  };
+  const { recurrence } = input;
+  try {
+    const created = await prisma.$transaction(async (tx) => {
+      const series = recurrence
+        ? await tx.taskSeries.create({
+            data: {
+              ...shared,
+              rule: recurrence.rule,
+              startDay: localDay,
+              endDay: endDayFor(recurrence, input.localDay),
+              startTime: input.startTime ?? null,
+            },
+          })
+        : null;
+      return tx.task.create({
+        data: {
+          ...shared,
+          localDay,
+          startAt: startAtFor(input.localDay, input.startTime ?? null, tz),
+          ...(series ? { seriesId: series.id, seriesDay: localDay } : {}),
+        },
+        include: taskInclude,
+      });
+    });
+    logOperation("planner.task.create", {
+      taskId: created.id,
+      localDay: input.localDay,
+      seriesId: created.seriesId,
+    });
+    return ok(toTaskSummary(created, tz), 201);
+  } catch (error) {
+    if (error instanceof HttpError) return error.toResponse();
+    throw error;
+  }
 }

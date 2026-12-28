@@ -211,6 +211,7 @@ export async function POST(request: Request, { params }: Context): Promise<Respo
 
   const planner = backup.planner;
   const categoryId = new Map((planner?.categories ?? []).map((c) => [c.id, randomUUID()]));
+  const seriesId = new Map((planner?.series ?? []).map((s) => [s.id, randomUUID()]));
   const taskId = new Map((planner?.tasks ?? []).map((t) => [t.id, randomUUID()]));
   const categoryRows = (planner?.categories ?? []).map((c) => ({
     id: categoryId.get(c.id)!,
@@ -221,10 +222,27 @@ export async function POST(request: Request, { params }: Context): Promise<Respo
     createdAt: at(c.createdAt),
     updatedAt: at(c.updatedAt),
   }));
+  const seriesRows = (planner?.series ?? []).map((s) => ({
+    id: seriesId.get(s.id)!,
+    userId,
+    categoryId: categoryId.get(s.categoryId)!,
+    title: s.title,
+    rule: s.rule,
+    startDay: onDay(s.startDay),
+    endDay: s.endDay ? onDay(s.endDay) : null,
+    startTime: s.startTime,
+    estimateMinutes: s.estimateMinutes,
+    musicTrack: s.musicTrack ?? Prisma.JsonNull,
+    skippedDays: s.skippedDays.map(onDay),
+    createdAt: at(s.createdAt),
+    updatedAt: at(s.updatedAt),
+  }));
   const taskRows = (planner?.tasks ?? []).map((t) => ({
     id: taskId.get(t.id)!,
     userId,
     categoryId: categoryId.get(t.categoryId)!,
+    seriesId: t.seriesId ? seriesId.get(t.seriesId)! : null,
+    seriesDay: t.seriesDay ? onDay(t.seriesDay) : null,
     title: t.title,
     localDay: onDay(t.localDay),
     startAt: t.startAt ? at(t.startAt) : null,
@@ -266,6 +284,7 @@ export async function POST(request: Request, { params }: Context): Promise<Respo
         });
         if (locked.count === 0) throw new HttpError(404, "NOT_FOUND", "User not found.");
 
+        await tx.taskSeries.deleteMany({ where: { userId } }); // first: a Planner read waits here, so it adds no Task below (AD-20)
         await tx.task.deleteMany({ where: { userId } }); // cascades Pomodoro sessions
         await tx.taskCategory.deleteMany({ where: { userId } }); // after Tasks: Task.categoryId is Restrict
         await tx.class.deleteMany({ where: { userId } }); // cascades Members, invitations and every learner's records
@@ -281,6 +300,7 @@ export async function POST(request: Request, { params }: Context): Promise<Respo
         for (const rows of chunks(dayRows)) await tx.cultivationDay.createMany({ data: rows });
         for (const rows of chunks(eventRows)) await tx.xpEvent.createMany({ data: rows });
         for (const rows of chunks(categoryRows)) await tx.taskCategory.createMany({ data: rows });
+        for (const rows of chunks(seriesRows)) await tx.taskSeries.createMany({ data: rows });
         for (const rows of chunks(taskRows)) await tx.task.createMany({ data: rows });
         for (const rows of chunks(sessionRows)) await tx.pomodoroSession.createMany({ data: rows });
       },
@@ -308,6 +328,7 @@ export async function POST(request: Request, { params }: Context): Promise<Respo
     cultivationDays: dayRows.length,
     xpEvents: eventRows.length,
     taskCategories: categoryRows.length,
+    taskSeries: seriesRows.length,
     tasks: taskRows.length,
     pomodoroSessions: sessionRows.length,
   };

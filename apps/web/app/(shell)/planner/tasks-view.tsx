@@ -28,6 +28,7 @@ import {
 import { RowMenu } from "../classes/row-menu";
 import { CategoriesModal } from "./categories-modal";
 import { DeleteTaskModal } from "./delete-task-modal";
+import { RepeatIcon } from "./repeat-field";
 import { TaskModal } from "./task-modal";
 import { PlannerSwitcher } from "./planner-switcher";
 import { PLANNER_CATEGORIES_KEY } from "./categories-key";
@@ -656,6 +657,11 @@ function TaskCard({
           {task.category.name}
         </span>
         <span className="ml-auto flex gap-3 font-mono text-caption">
+          {task.recurrence ? (
+            <span className="text-foreground-secondary">
+              <RepeatIcon recurrence={task.recurrence} />
+            </span>
+          ) : null}
           {task.startTime ? (
             <span className="text-foreground-secondary">{task.startTime}</span>
           ) : null}

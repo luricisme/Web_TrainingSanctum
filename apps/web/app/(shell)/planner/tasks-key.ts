@@ -6,8 +6,11 @@ export const PLANNER_OVERDUE_KEY = ["planner-overdue"] as const;
 
 export const plannerTasksKey = (day: string) => [...PLANNER_TASKS_KEY, day] as const;
 
+/** React Query key prefix for every calendar week. */
+export const PLANNER_WEEK_KEY = ["planner-week"] as const;
+
 /** React Query key for one calendar week, by its Monday. Kept out of PLANNER_TASKS_KEY: its rows carry `planMinutes`. */
-export const plannerWeekKey = (monday: string) => ["planner-week", monday] as const;
+export const plannerWeekKey = (monday: string) => [...PLANNER_WEEK_KEY, monday] as const;
 
 /** "16 – 22 November 2026" for the Monday-to-Sunday week starting at `monday`. */
 export function formatWeek(monday: string): string {

@@ -2,22 +2,25 @@
 
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import type { TaskSummary } from "@training-sanctum/domain";
+import type { TaskScope, TaskSummary } from "@training-sanctum/domain";
 import { ApiError, apiFetch } from "@/lib/api-client";
 import { buttonDanger, buttonSecondary, fieldErrorClass } from "@/app/components/ui";
 import { Modal } from "../classes/modal";
 import { PLANNER_CATEGORIES_KEY } from "./categories-key";
-import { PLANNER_OVERDUE_KEY, PLANNER_TASKS_KEY } from "./tasks-key";
+import { FollowingNote, ScopeField } from "./repeat-field";
+import { PLANNER_OVERDUE_KEY, PLANNER_TASKS_KEY, PLANNER_WEEK_KEY } from "./tasks-key";
 
 /** Delete confirmation that names the Task (EXPERIENCE.md). */
 export function DeleteTaskModal({ task, onClose }: { task: TaskSummary; onClose: () => void }) {
   const queryClient = useQueryClient();
+  const [scope, setScope] = useState<TaskScope>("one");
   const [error, setError] = useState<string | null>(null);
 
   const remove = useMutation({
-    mutationFn: () => apiFetch<unknown>(`/api/planner/tasks/${task.id}`, { method: "DELETE" }),
+    mutationFn: () => apiFetch<unknown>(`/api/planner/tasks/${task.id}?scope=${scope}`, { method: "DELETE" }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: PLANNER_TASKS_KEY });
+      void queryClient.invalidateQueries({ queryKey: PLANNER_WEEK_KEY });
       void queryClient.invalidateQueries({ queryKey: PLANNER_OVERDUE_KEY });
       void queryClient.invalidateQueries({ queryKey: PLANNER_CATEGORIES_KEY });
       onClose();
@@ -38,6 +41,12 @@ export function DeleteTaskModal({ task, onClose }: { task: TaskSummary; onClose:
         Delete <span className="font-semibold text-foreground">{task.title}</span>? This cannot be
         undone.
       </p>
+      {task.recurrence ? (
+        <div className="mt-6 flex flex-col gap-3">
+          <ScopeField legend="Applies to" value={scope} onChange={setScope} />
+          {scope === "following" ? <FollowingNote verb="removed" /> : null}
+        </div>
+      ) : null}
       {error ? (
         <p role="alert" className={`mt-4 ${fieldErrorClass}`}>
           {error}
@@ -53,7 +62,7 @@ export function DeleteTaskModal({ task, onClose }: { task: TaskSummary; onClose:
           }}
           className={buttonDanger}
         >
-          Delete task
+          {scope === "following" ? "Delete tasks" : "Delete task"}
         </button>
         <button type="button" disabled={remove.isPending} onClick={onClose} className={buttonSecondary}>
           Cancel

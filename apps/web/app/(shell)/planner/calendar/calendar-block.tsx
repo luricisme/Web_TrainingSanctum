@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import type { CSSProperties, KeyboardEvent, PointerEvent } from "react";
-import { runningFillFraction, segmentFillFraction, type CalendarBlock as Block, type WeekTaskSummary } from "@training-sanctum/domain";
+import { recurrenceLabel, runningFillFraction, segmentFillFraction, type CalendarBlock as Block, type WeekTaskSummary } from "@training-sanctum/domain";
 import { tintFor } from "@/app/components/ui";
+import { RepeatIcon } from "../repeat-field";
 import { formatDay } from "../tasks-key";
 
 /** Position of a minute in the grid, from the one `--calendar-hour` token. */
@@ -44,6 +45,9 @@ export interface MoveProps {
 }
 
 export const MOVE_HINT_ID = "calendar-move-hint";
+
+const repeatText = ({ recurrence }: WeekTaskSummary) =>
+  recurrence && `repeats: ${recurrenceLabel(recurrence.rule, recurrence.endDay)}`;
 
 function moveAttrs(move: MoveProps | undefined, taskId: string) {
   if (!move) return { "data-task-id": taskId };
@@ -98,6 +102,7 @@ export function CalendarBlock({
       : `${clock(block.startMin)} to ${clock(end)}`,
     `${task.planMinutes} minutes`,
     task.category.name,
+    repeatText(task),
     block.conflict ? "conflict" : null,
     task.done ? "done" : null,
     running ? "running" : null,
@@ -154,13 +159,14 @@ export function CalendarBlock({
         >
           {task.title}
         </p>
-        <div className="flex shrink-0 items-baseline gap-2">
+        <div className={`flex shrink-0 items-baseline gap-2 ${running ? "text-foreground" : "text-foreground-secondary"}`}>
           {block.continued ? (
-            <p className={`text-caption ${running ? "text-foreground" : "text-foreground-secondary"}`}>continues, {block.lengthMin} min</p>
+            <p className="text-caption">continues, {block.lengthMin} min</p>
           ) : (
-            <p className={`font-mono text-caption ${running ? "text-foreground" : "text-foreground-secondary"}`}>{task.planMinutes} min</p>
+            <p className="font-mono text-caption">{task.planMinutes} min</p>
           )}
-          {running ? <p className="text-caption font-semibold text-foreground">Running</p> : null}
+          {task.recurrence ? <RepeatIcon recurrence={task.recurrence} /> : null}
+          {running ? <p className="text-caption font-semibold">Running</p> : null}
         </div>
         {block.conflict ? (
           <p className="shrink-0 text-caption font-semibold text-foreground">Conflict</p>
@@ -178,6 +184,7 @@ export function TrayChip({ task, move }: { task: WeekTaskSummary; move?: MovePro
     "no start time",
     `${task.planMinutes} minutes`,
     task.category.name,
+    repeatText(task),
     task.done ? "done" : null,
     task.running ? "running" : null,
   ]
@@ -196,8 +203,9 @@ export function TrayChip({ task, move }: { task: WeekTaskSummary; move?: MovePro
       }`}
     >
       <span className="min-w-0 truncate text-caption font-medium text-foreground">{task.title}</span>
-      <span className="shrink-0 font-mono text-caption text-foreground-secondary">
-        {task.planMinutes} min
+      <span className="flex shrink-0 items-baseline gap-2 text-foreground-secondary">
+        <span className="font-mono text-caption">{task.planMinutes} min</span>
+        {task.recurrence ? <RepeatIcon recurrence={task.recurrence} /> : null}
       </span>
     </div>
   );

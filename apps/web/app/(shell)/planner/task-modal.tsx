@@ -6,8 +6,11 @@ import {
   TASK_MIN_ESTIMATE_MINUTES,
   type MusicTrackRef,
   type TaskCategorySummary,
+  type TaskScope,
   type TaskSummary,
+  type UpdateTaskInput,
   createTaskSchema,
+  localDaySchema,
   taskCategoryNameSchema,
   updateTaskSchema,
 } from "@training-sanctum/domain";
@@ -22,9 +25,15 @@ import {
 import { Modal } from "../classes/modal";
 import { PLANNER_CATEGORIES_KEY } from "./categories-key";
 import { MusicField } from "./music-field";
-import { PLANNER_OVERDUE_KEY, PLANNER_TASKS_KEY } from "./tasks-key";
+import { FollowingNote, RepeatField, ScopeField, repeatFrom, toRecurrence } from "./repeat-field";
+import { PLANNER_OVERDUE_KEY, PLANNER_TASKS_KEY, PLANNER_WEEK_KEY } from "./tasks-key";
 
-type Fields = Partial<Record<"title" | "categoryId" | "localDay" | "startTime" | "estimateMinutes" | "musicTrack", string>>;
+type Fields = Partial<
+  Record<
+    "title" | "categoryId" | "localDay" | "startTime" | "estimateMinutes" | "musicTrack" | "recurrence",
+    string
+  >
+>;
 
 /**
  * Add / Edit Task modal. With no Category yet it first offers to create one
@@ -163,6 +172,19 @@ function TaskForm({
   const [startTime, setStartTime] = useState(existing?.startTime ?? "");
   const [estimate, setEstimate] = useState(String(existing?.estimateMinutes ?? 25));
   const [musicTrack, setMusicTrack] = useState<MusicTrackRef | null>(existing?.musicTrack ?? null);
+  const [initialRepeat] = useState(() => repeatFrom(existing?.recurrence ?? null, existing?.localDay ?? day));
+  const [repeat, setRepeat] = useState(initialRepeat);
+  // Compared on the first day, so a preset that only followed the day is not a change of the field.
+  const repeatOn = (value: typeof repeat) => JSON.stringify(toRecurrence(value, existing?.localDay ?? day));
+  const repeatChanged =
+    repeatOn(repeat) !== repeatOn(initialRepeat) ||
+    // Two monthly presets of a new day (its fourth and its last Monday) can read alike on the first day.
+    (repeat.choice !== initialRepeat.choice && repeat.choice !== "custom" && initialRepeat.choice !== "custom");
+  // While a day is being typed, or is cleared, the choices keep the last names that made sense.
+  const repeatDay = localDaySchema.safeParse(localDay).success ? localDay : (existing?.localDay ?? day);
+  /** The edit waiting for its scope; null while the form shows. */
+  const [pending, setPending] = useState<UpdateTaskInput | null>(null);
+  const [scope, setScope] = useState<TaskScope>("one");
   const [errors, setErrors] = useState<Fields>({});
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -174,6 +196,7 @@ function TaskForm({
     onSuccess: async (task) => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: PLANNER_TASKS_KEY }),
+        queryClient.invalidateQueries({ queryKey: PLANNER_WEEK_KEY }),
         queryClient.invalidateQueries({ queryKey: PLANNER_OVERDUE_KEY }),
         queryClient.invalidateQueries({ queryKey: PLANNER_CATEGORIES_KEY }),
       ]);
@@ -184,6 +207,7 @@ function TaskForm({
       if (err instanceof ApiError && err.fields) {
         setErrors(err.fields as Fields);
         setFormError(null);
+        setPending(null);
       } else {
         setFormError(err instanceof ApiError ? err.message : "Something went wrong. Try again.");
       }
@@ -209,6 +233,7 @@ function TaskForm({
       ) {
         body.musicTrack = musicTrack;
       }
+      if (repeatChanged) body.recurrence = toRecurrence(repeat, repeatDay);
       // Validate the whole form so every bad field shows, then send only changes.
       const full = createTaskSchema.safeParse({
         title,
@@ -217,6 +242,7 @@ function TaskForm({
         startTime: time,
         estimateMinutes: estimateValue,
         musicTrack,
+        recurrence: body.recurrence,
       });
       if (!full.success) return showIssues(full.error.issues);
       if (Object.keys(body).length === 0) {
@@ -226,7 +252,8 @@ function TaskForm({
       const parsed = updateTaskSchema.safeParse(body);
       if (!parsed.success) return showIssues(parsed.error.issues);
       setErrors({});
-      save.mutate(parsed.data);
+      if (existing.recurrence && !repeatChanged) setPending(parsed.data);
+      else save.mutate(parsed.data);
       return;
     }
 
@@ -237,10 +264,23 @@ function TaskForm({
       startTime: time,
       estimateMinutes: estimateValue,
       musicTrack,
+      recurrence: toRecurrence(repeat, repeatDay),
     });
     if (!parsed.success) return showIssues(parsed.error.issues);
     setErrors({});
     save.mutate(parsed.data);
+  }
+
+  function handleScope(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setFormError(null);
+    // The following tasks move with this one: a preset now names the new day.
+    const followed = pending?.localDay !== undefined && repeat.choice !== "custom";
+    save.mutate({
+      ...pending,
+      scope,
+      ...(scope === "following" && followed ? { recurrence: toRecurrence(repeat, localDay) } : {}),
+    });
   }
 
   function showIssues(issues: { path: PropertyKey[]; message: string }[]) {
@@ -262,6 +302,28 @@ function TaskForm({
         {errors[key]}
       </p>
     ) : null;
+
+  if (pending) {
+    return (
+      <form onSubmit={handleScope} className="flex flex-col gap-6">
+        <ScopeField legend="Save changes to" value={scope} onChange={setScope} autoFocus />
+        {scope === "following" ? <FollowingNote verb="replaced" /> : null}
+        {formError ? (
+          <p role="alert" className={fieldErrorClass}>
+            {formError}
+          </p>
+        ) : null}
+        <div className="flex flex-wrap justify-end gap-3">
+          <button type="button" disabled={save.isPending} onClick={() => setPending(null)} className={buttonSecondary}>
+            Back
+          </button>
+          <button type="submit" disabled={save.isPending} className={buttonPrimary}>
+            Save
+          </button>
+        </div>
+      </form>
+    );
+  }
 
   return (
     <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
@@ -331,6 +393,19 @@ function TaskForm({
           />
           {fieldError("startTime")}
         </div>
+      </div>
+
+      <div className="flex flex-col gap-2">
+        <RepeatField
+          value={repeat}
+          onChange={setRepeat}
+          day={repeatDay}
+          errorId={errors.recurrence ? "task-recurrence-error" : undefined}
+        />
+        {fieldError("recurrence")}
+        {existing?.recurrence && repeatChanged ? (
+          <FollowingNote verb={repeat.choice === "none" ? "removed" : "replaced"} />
+        ) : null}
       </div>
 
       <div className="flex flex-col gap-2">

@@ -1,7 +1,7 @@
 ---
 status: final
 created: 2026-10-29
-updated: 2026-11-17
+updated: 2026-12-28
 sources:
   - ../../prds/prd-Web_TrainingSanctum-2026-10-29/prd.md
   - ../../briefs/brief-Web_TrainingSanctum-2026-10-29/brief.md
@@ -275,6 +275,7 @@ components:
     done-opacity: 0.5
     progress-fill: '{colors.accent} at 25% opacity, with a 2px {colors.accent} leading edge at its lower edge, drawn on every segment of a block that crosses midnight'
     running-caption: 'Running, in {typography.caption} semibold {colors.text}'
+    repeat-icon: '{components.repeat-icon}, after the minutes'
     move-states: 'lifted item uses {elevation.low} and the accent focus-style ring; the drop slot is a dashed {colors.border} ghost; the target tray fills with {colors.row-hover}'
   calendar-grid:
     status: 'built (Story 10.1)'
@@ -296,7 +297,19 @@ components:
     category-chip: '{colors.tint-*}, {rounded.full}'
     over-foreground: '{colors.warning}'
     done-foreground: '{colors.text-tertiary}, struck through'
+    repeat-icon: '{components.repeat-icon} in {colors.text-secondary}, before the time and minutes'
     lifted: '{elevation.low} and the accent focus-style ring'
+  repeat-icon:
+    status: 'built (Story 8.5)'
+    size: 12px
+    foreground: 'the text beside it; never the accent'
+    text-equivalent: 'the rule, e.g. "Repeats: Weekly on Monday"'
+  weekday-toggle:
+    status: 'built (Story 8.5)'
+    size: up to 40px
+    radius: '{rounded.full}'
+    border: '1px {colors.border}'
+    selected: '2px {colors.text} border, {colors.elevated} fill, semibold'
   music-player:
     status: 'not built (Epic 11)'
     background: '{colors.card}'
@@ -438,6 +451,7 @@ Hover on a tile or card draws a darker border; nothing scales or lifts.
 - **Countdown** (`components.countdown`) — *built (Story 9.3).* The remaining time of the current session in `{typography.mono}` at display size, `{colors.text}`; `{colors.warning}` once the Task is over its estimate. No ring, no animation — the XP ring in the app bar stays the only ring.
 - **Calendar block and grid** (`components.calendar-block`, `components.calendar-grid`) — *built (Stories 10.1, 10.2, 10.3).* Blocks take the Category tint with its border, `{rounded.sm}`, title and minutes in `{colors.text}`; done blocks at 0.5 opacity; a conflict draws a 2px `{colors.error}` border and a "Conflict" caption on both blocks, placed side by side; a running session fills the block from the top in `{colors.accent}` at 25% opacity with a 2px `{colors.accent}` leading edge at the fill's lower edge, on every segment of a block that crosses midnight (logged minutes plus elapsed, over the block length; behind the text, which stays `{colors.text}`) and adds a "Running" caption, so the fill is never the only cue. The grid draws hour lines in `{colors.divider}`, hour labels in `{typography.caption}`, and a 2px now-line in the accent. The unscheduled tray above each column holds tint chips (`{rounded.full}`).
 - **Task board and card** (`components.task-board`, `components.task-card`) — *built (2026-12-28).* Three columns with `{rounded.lg}`, each a tint with its border: To do sky, In progress butter, Done mint (user decision, 2026-12-28); side by side above 1024px and stacked below; each is headed by its name and a mono count, so the tint is never the only cue. Cards are flat `{colors.card}` surfaces with a hairline and `{rounded.md}`, no resting shadow: drag handle, checkbox, title in `{typography.body}` and "…" menu, then the Category tint chip with the time and minutes in mono at the end. Done cards are `{colors.text-tertiary}` and struck through. Dragging follows the calendar's move states: the lifted card takes `{elevation.low}` and the accent ring, the target column gets a `{colors.text}` outline (its fill is taken by the tint), and a dashed `{colors.border}` line marks the place. A failed save shows one `{colors.error}`-bordered line above the board.
+- **Repeat icon, Repeat field and scope step** (`components.repeat-icon`, `components.weekday-toggle`) — *built (Story 8.5).* Two arrows in a loop, 12px, mark a repeating Task on its card, calendar block and tray chip; the rule is its text equivalent and tooltip. Custom opens its fields inside a `{colors.divider}` hairline group with `{rounded.md}` (`{colors.error}` when the rule is refused), never on `{colors.elevated}`, because inputs sit in it. A chosen weekday has a 2px `{colors.text}` border and semibold label as well as the fill, so the fill is never the only cue and the accent stays on the one primary button. The scope question is two radio rows in `{typography.body}`: a 1px `{colors.border}` ring, with a 6px `{colors.text}` ring when picked.
 - **Music player** (`components.music-player`) — *not built (Epic 11).* A `surface-card` strip under the countdown: title · artist · licence link in `{typography.body-small}`, a pause button and a volume slider. No artwork, no playlist.
 - **Bell** (`components.bell`) — *not built (Epic 12, Sprint Change 2026-11-17).* A round icon button at the app bar's right, before the Realm badge, in `{colors.on-frame}` with a mono count chip (`on-frame` on `frame-raised`) when > 0; below 640px it sits top-right of the content panel in `{colors.text}` with the chip in `{colors.on-accent}` on `{colors.accent}`. Opens an anchored popover on the card surface with `{elevation.medium}` and no scrim. Hidden in focus mode.
 - **Shared Class tile** (`components.shared-label`) — *not built (Epic 12).* The Owner's tint; "{Owner}'s" in `{typography.caption}` `{colors.text-secondary}` under the name; never a different border or icon — the label is the cue.

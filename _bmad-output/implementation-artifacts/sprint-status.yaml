@@ -29,7 +29,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 11-07-2026 00:00
-last_updated: 11-19-2026 09:30
+last_updated: 12-28-2026 10:21
 project: Web_TrainingSanctum
 project_key: NOKEY
 tracking_system: file-system
@@ -108,6 +108,7 @@ development_status:
   8-2-task-categories: review # migration: TaskCategory, Task, XpEvent.questKind nullable + FOCUS_SESSION/TASK_DONE; deploy to Neon with the code
   8-3-tasks-per-day: review # TASK_DONE XP
   8-4-overdue-tasks-and-move-to-today: review
+  8-5-repeating-tasks: review # Sprint Change 2026-12-28; migration: TaskSeries, Task.seriesId, Task.seriesDay; deploy to Neon with the code
   epic-8-retrospective: optional
 
   epic-9: in-progress # Sprint Change 2026-11-16 (Planner — Pomodoro)

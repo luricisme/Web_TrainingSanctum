@@ -183,6 +183,41 @@ describe("planner in backups", () => {
     expect(parse(f).planner!.tasks.map((t) => t.inProgress)).toEqual([false, true]);
   });
 
+  it("flags broken repeat-rule links", () => {
+    const f = withPlanner();
+    const rule = {
+      id: "sr1",
+      categoryId: "pc1",
+      title: "Read",
+      rule: { freq: "DAILY", interval: 1 },
+      startDay: "2026-11-14",
+      endDay: null,
+      startTime: "09:00",
+      estimateMinutes: 25,
+      musicTrack: null,
+      skippedDays: [],
+      createdAt: ts,
+      updatedAt: ts,
+    };
+    const issuesFor = (series: object[], links: object[]) =>
+      findBackupIssues(
+        parse({
+          ...f,
+          planner: {
+            ...f.planner,
+            series,
+            tasks: [f.planner.tasks[0], ...links.map((l, i) => ({ ...f.planner.tasks[0], id: `x${i}`, ...l }))],
+          },
+        })
+      );
+    const link = { seriesId: "sr1", seriesDay: "2026-11-14" };
+    expect(issuesFor([rule], [link, { seriesDay: "2026-11-14" }])).toEqual([]);
+    expect(issuesFor([{ ...rule, categoryId: "nope" }], [])[0]).toMatch(/category that is not in the file/);
+    expect(issuesFor([], [link])[0]).toMatch(/repeat rule that is not in the file/);
+    expect(issuesFor([rule], [{ seriesId: "sr1" }])[0]).toMatch(/no day in it/);
+    expect(issuesFor([rule], [link, link])[0]).toMatch(/share the repeat rule and day/);
+  });
+
   it("flags duplicate planner ids", () => {
     const f = withPlanner();
     f.planner.categories.push({ ...f.planner.categories[0] });

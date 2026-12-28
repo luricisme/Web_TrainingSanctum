@@ -100,6 +100,7 @@ export function findBackupIssues(payload: BackupRestore): string[] {
   if (planner) {
     for (const [label, ids] of [
       ["Task categories", planner.categories.map((c) => c.id)],
+      ["Repeat rules", planner.series.map((s) => s.id)],
       ["Tasks", planner.tasks.map((t) => t.id)],
       ["Pomodoro sessions", planner.sessions.map((s) => s.id)],
     ] as const) {
@@ -110,9 +111,20 @@ export function findBackupIssues(payload: BackupRestore): string[] {
       add(`Two Task categories share the name "${name}".`);
     }
     const categoryIds = new Set(planner.categories.map((c) => c.id));
+    const seriesIds = new Set(planner.series.map((s) => s.id));
     const taskIds = new Set(planner.tasks.map((t) => t.id));
     for (const t of planner.tasks) {
       if (!categoryIds.has(t.categoryId)) add(`Task "${t.title}" points to a category that is not in the file.`);
+      if (t.seriesId === null) continue;
+      if (!seriesIds.has(t.seriesId)) add(`Task "${t.title}" points to a repeat rule that is not in the file.`);
+      if (t.seriesDay === null) add(`Task "${t.title}" has a repeat rule but no day in it.`);
+    }
+    for (const s of planner.series) {
+      if (!categoryIds.has(s.categoryId)) add(`Repeat rule "${s.title}" points to a category that is not in the file.`);
+    }
+    const linked = planner.tasks.filter((t) => t.seriesId !== null);
+    for (const key of duplicates(linked.map((t) => `${t.seriesId} on ${t.seriesDay}`))) {
+      add(`Two Tasks share the repeat rule and day "${key}".`);
     }
     for (const s of planner.sessions) {
       if (!taskIds.has(s.taskId)) add(`Pomodoro session "${s.id}" points to a Task that is not in the file.`);
