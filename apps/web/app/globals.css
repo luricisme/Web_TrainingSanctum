@@ -283,6 +283,15 @@ select {
   }
 }
 
+/* Date and time fields: the browser draws their icon and picker, black on
+   the dark theme unless told which scheme it is on. */
+input:is([type="date"], [type="time"]) {
+  color-scheme: dark;
+}
+:root[data-theme="light"] input:is([type="date"], [type="time"]) {
+  color-scheme: light;
+}
+
 /* The current realm on the Realm Ladder: a gold aura that breathes outward.
    Reduced motion keeps the steady glow (the rule below stops the animation). */
 @keyframes realm-aura {
