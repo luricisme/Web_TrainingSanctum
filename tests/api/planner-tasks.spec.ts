@@ -71,6 +71,15 @@ test.describe("/api/planner/tasks", () => {
     }
   });
 
+  test("a note is trimmed, keeps its line breaks, and a blank one clears it", async ({ playwright, baseURL }) => {
+    const base = baseURL ?? "http://localhost:3100";
+    const s = await newUser(playwright, base);
+    const t = await add(s, base, { note: "  Stretch\nRead 5 pages  " });
+    expect(t).toMatchObject({ note: "Stretch\nRead 5 pages" });
+    const cleared = await s.request.patch(`${base}/api/planner/tasks/${t.id}`, { data: { note: " " } });
+    expect((await cleared.json()).data.note).toBeNull();
+  });
+
   test("add returns 201 and the day lists it; GET needs a valid day", async ({ playwright, baseURL }) => {
     const base = baseURL ?? "http://localhost:3100";
     const s = await newUser(playwright, base);

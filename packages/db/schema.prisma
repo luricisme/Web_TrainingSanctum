@@ -385,6 +385,7 @@ model TaskSeries {
   startTime       String?
   estimateMinutes Int
   musicTrack      Json?
+  note            String?
   /// Days of deleted occurrences: never created again.
   skippedDays     DateTime[]   @db.Date
   createdAt       DateTime     @default(now())
@@ -407,6 +408,8 @@ model Task {
   categoryId      String
   category        TaskCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
   title           String
+  /// What to do, in the user's words; line breaks kept.
+  note            String?
   localDay        DateTime     @db.Date
   /// Optional start instant; `localDay` is its local day when set (AD-8).
   startAt         DateTime?

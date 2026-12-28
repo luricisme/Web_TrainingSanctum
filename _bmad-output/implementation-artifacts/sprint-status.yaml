@@ -109,6 +109,7 @@ development_status:
   8-3-tasks-per-day: review # TASK_DONE XP
   8-4-overdue-tasks-and-move-to-today: review
   8-5-repeating-tasks: review # Sprint Change 2026-12-28; migration: TaskSeries, Task.seriesId, Task.seriesDay; deploy to Neon with the code
+  8-6-task-note: review # migration: Task.note, TaskSeries.note; applied to Neon 2026-12-28
   epic-8-retrospective: optional
 
   epic-9: in-progress # Sprint Change 2026-11-16 (Planner — Pomodoro)
