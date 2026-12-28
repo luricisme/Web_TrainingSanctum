@@ -44,10 +44,10 @@ const subscribeNever = () => () => {};
 
 type TaskDialog = { kind: "add" } | { kind: "edit"; task: TaskSummary } | null;
 
-const COLUMNS: readonly { status: TaskStatus; label: string }[] = [
-  { status: "TODO", label: "To do" },
-  { status: "IN_PROGRESS", label: "In progress" },
-  { status: "DONE", label: "Done" },
+const COLUMNS: readonly { status: TaskStatus; label: string; tint: string }[] = [
+  { status: "TODO", label: "To do", tint: tintFor("SKY") },
+  { status: "IN_PROGRESS", label: "In progress", tint: tintFor("BUTTER") },
+  { status: "DONE", label: "Done", tint: tintFor("MINT") },
 ];
 
 const BOARD_SAVE_KEY = ["planner-board-save"] as const;
@@ -382,7 +382,7 @@ export function TasksView() {
         ) : (
           <>
             <div ref={boardRef} className="relative grid gap-3 lg:grid-cols-3">
-              {COLUMNS.map(({ status, label }) => {
+              {COLUMNS.map(({ status, label, tint }) => {
                 const column = tasks.filter((t) => taskStatus(t) === status);
                 const headingId = `${hintId}-${status}`;
                 return (
@@ -390,8 +390,8 @@ export function TasksView() {
                     key={status}
                     data-column={status}
                     aria-labelledby={headingId}
-                    className={`min-w-0 rounded-lg border border-divider p-2 transition-state ${
-                      drop?.status === status ? "bg-row-hover" : ""
+                    className={`min-w-0 rounded-lg border p-2 transition-state ${tint} ${
+                      drop?.status === status ? "outline outline-foreground" : ""
                     }`}
                   >
                     <div className="flex items-baseline justify-between px-2 pb-2 pt-1">

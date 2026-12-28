@@ -475,8 +475,9 @@ test("board: each task is in one column with counts; at 390px every move works f
     await expect(options).toBeFocused();
     await expect(page.getByRole("status").filter({ hasText: `${title} moved to ${to}.` })).toBeAttached();
   }
+  // The award first: `done` is also false before the queued saves have run.
+  await expect.poll(db.awards).toBe(1);
   await expect.poll(async () => (await db.row(title)).done).toBe(false);
-  expect(await db.awards()).toBe(1);
 });
 
 test("keyboard: Left and Right change the column, keep focus, announce and persist", async ({ page }) => {
