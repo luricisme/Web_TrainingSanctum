@@ -1,5 +1,5 @@
 import { prisma } from "@training-sanctum/db";
-import { BACKUP_VERSION, parseMusicTrack, parsePomodoroSettings, type BackupExport } from "@training-sanctum/domain";
+import { BACKUP_VERSION, parseMusicTrack, parsePomodoroSettings, type BackupExport, type RecurrenceRule } from "@training-sanctum/domain";
 
 const iso = (d: Date) => d.toISOString();
 const day = (d: Date) => d.toISOString().slice(0, 10);
@@ -11,7 +11,7 @@ const byCreated = [{ createdAt: "asc" as const }, { id: "asc" as const }];
  * Every query is scoped by `userId`; no auth, role or disabled data is read.
  */
 export async function buildBackupExport(userId: string): Promise<BackupExport | null> {
-  const [user, classes, members, memberships, folders, flashcards, cards, days, xpEvents, categories, tasks, sessions] = await prisma.$transaction([
+  const [user, classes, members, memberships, folders, flashcards, cards, days, xpEvents, categories, series, tasks, sessions] = await prisma.$transaction([
     prisma.user.findUnique({
       where: { id: userId },
       select: {
@@ -43,6 +43,7 @@ export async function buildBackupExport(userId: string): Promise<BackupExport | 
     prisma.cultivationDay.findMany({ where: { userId }, orderBy: byCreated }),
     prisma.xpEvent.findMany({ where: { userId }, orderBy: byCreated }),
     prisma.taskCategory.findMany({ where: { userId }, orderBy: byCreated }),
+    prisma.taskSeries.findMany({ where: { userId }, orderBy: byCreated }),
     prisma.task.findMany({ where: { userId }, orderBy: byCreated }),
     prisma.pomodoroSession.findMany({ where: { userId }, orderBy: [{ startedAt: "asc" }, { id: "asc" }] }),
   ], { isolationLevel: "RepeatableRead" });
@@ -143,9 +144,25 @@ export async function buildBackupExport(userId: string): Promise<BackupExport | 
         createdAt: iso(c.createdAt),
         updatedAt: iso(c.updatedAt),
       })),
+      series: series.map((s) => ({
+        id: s.id,
+        categoryId: s.categoryId,
+        title: s.title,
+        rule: s.rule as RecurrenceRule,
+        startDay: day(s.startDay),
+        endDay: s.endDay ? day(s.endDay) : null,
+        startTime: s.startTime,
+        estimateMinutes: s.estimateMinutes,
+        musicTrack: parseMusicTrack(s.musicTrack),
+        skippedDays: s.skippedDays.map(day),
+        createdAt: iso(s.createdAt),
+        updatedAt: iso(s.updatedAt),
+      })),
       tasks: tasks.map((t) => ({
         id: t.id,
         categoryId: t.categoryId,
+        seriesId: t.seriesId,
+        seriesDay: t.seriesDay ? day(t.seriesDay) : null,
         title: t.title,
         localDay: day(t.localDay),
         startAt: t.startAt ? iso(t.startAt) : null,

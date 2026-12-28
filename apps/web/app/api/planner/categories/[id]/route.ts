@@ -5,9 +5,12 @@ import {
   type TaskCategorySummary,
   deleteTaskCategorySchema,
   parseMusicTrack,
+  toLocalDate,
   updateTaskCategorySchema,
 } from "@training-sanctum/domain";
 import { requirePlannerSession } from "@/lib/planner-sessions";
+import { runningSeriesWhere } from "@/lib/planner-series";
+import { userTimezone } from "@/lib/planner-tasks";
 import { isUniqueViolation } from "@/lib/prisma-errors";
 import { logOperation } from "@/lib/log";
 import {
@@ -25,6 +28,12 @@ const nameTaken = () =>
   fail(400, "VALIDATION_ERROR", TASK_CATEGORY_NAME_TAKEN, {
     name: TASK_CATEGORY_NAME_TAKEN,
   });
+
+/** What a Category delete must ask about: its Tasks and the repeat rules still running (spec-8-5). */
+async function contentCount(userId: string) {
+  const today = toLocalDate(new Date(), await userTimezone(userId));
+  return { select: { tasks: true, series: { where: runningSeriesWhere(today) } } };
+}
 
 export async function PATCH(
   request: Request,
@@ -73,7 +82,7 @@ export async function PATCH(
   }
   const updated = await prisma.taskCategory.findFirst({
     where: { id, userId },
-    select: { id: true, name: true, color: true, musicTrack: true, _count: { select: { tasks: true } } },
+    select: { id: true, name: true, color: true, musicTrack: true, _count: await contentCount(userId) },
   });
   if (!updated) return notFound();
   const data: TaskCategorySummary = {
@@ -81,6 +90,7 @@ export async function PATCH(
     name: updated.name,
     color: updated.color,
     taskCount: updated._count.tasks,
+    seriesCount: updated._count.series,
     musicTrack: parseMusicTrack(updated.musicTrack),
   };
   return ok(data);
@@ -95,36 +105,36 @@ export async function DELETE(
   const userId = result.session.user.id;
   const { id } = await params;
 
-  // A category with no tasks needs no choice, so the body is optional then.
+  // A category with no tasks and no running rule needs no choice, so the body is optional then.
   const raw = await readJson(request);
-  const probe = await prisma.taskCategory.findFirst({
-    where: { id, userId },
-    select: { _count: { select: { tasks: true } } },
-  });
+  const _count = await contentCount(userId);
+  const probe = await prisma.taskCategory.findFirst({ where: { id, userId }, select: { _count } });
   if (!probe) return notFound();
+  const inUse = probe._count.tasks + probe._count.series > 0;
 
   let input: DeleteTaskCategoryInput | null = null;
   if (raw !== null) {
     const parsed = deleteTaskCategorySchema.safeParse(raw);
     if (parsed.success) input = parsed.data;
-    else if (probe._count.tasks > 0) return validationFailure(parsed.error);
-  } else if (probe._count.tasks > 0) {
+    else if (inUse) return validationFailure(parsed.error);
+  } else if (inUse) {
     return fail(400, "INVALID_JSON", "Request body must be JSON.");
   }
 
   try {
     // AD-11: every row changes or none do.
     const summary = await prisma.$transaction(async (tx) => {
-      const source = await tx.taskCategory.findFirst({
-        where: { id, userId },
-        select: { id: true },
-      });
+      // AD-20: series rows first, so a read creating occurrences waits and then sees the change.
+      // Also the series of a Task that was moved into this Category on its own.
+      await tx.$queryRaw`SELECT id FROM "task_series" WHERE "userId" = ${userId} AND ("categoryId" = ${id} OR id IN (SELECT "seriesId" FROM "tasks" WHERE "categoryId" = ${id})) ORDER BY id FOR UPDATE`;
+      const source = await tx.taskCategory.findFirst({ where: { id, userId }, select: { _count } });
       if (!source) throw new HttpError(404, "NOT_FOUND", "Category not found.");
-      const tasks = await tx.task.count({ where: { categoryId: id, userId } });
+      const { tasks, series } = source._count;
 
-      if (tasks === 0) {
+      // Deleting the Category deletes the repeat rules still in it.
+      if (tasks + series === 0) {
         await tx.taskCategory.delete({ where: { id } });
-        return { mode: "none" as const, tasks: 0 };
+        return { mode: "none" as const, tasks, series };
       }
       if (!input) {
         throw new HttpError(400, "VALIDATION_ERROR", "Choose what happens to its tasks.", {
@@ -133,9 +143,21 @@ export async function DELETE(
       }
 
       if (input.mode === "delete") {
+        // Those series live on in another Category, and must not create the deleted Tasks again.
+        const visitors = await tx.task.findMany({
+          where: { categoryId: id, userId, series: { categoryId: { not: id } } },
+          select: { seriesId: true, seriesDay: true },
+          orderBy: { seriesId: "asc" },
+        });
+        for (const { seriesId, seriesDay } of visitors) {
+          await tx.taskSeries.update({
+            where: { id: seriesId! },
+            data: { skippedDays: { push: seriesDay! } },
+          });
+        }
         await tx.task.deleteMany({ where: { categoryId: id, userId } });
         await tx.taskCategory.delete({ where: { id } });
-        return { mode: "delete" as const, tasks };
+        return { mode: "delete" as const, tasks, series };
       }
 
       if (input.targetId === id) {
@@ -156,8 +178,12 @@ export async function DELETE(
         where: { categoryId: id, userId },
         data: { categoryId: target.id },
       });
+      await tx.taskSeries.updateMany({
+        where: { categoryId: id, userId },
+        data: { categoryId: target.id },
+      });
       await tx.taskCategory.delete({ where: { id } });
-      return { mode: "move" as const, tasks, targetId: target.id };
+      return { mode: "move" as const, tasks, series, targetId: target.id };
     });
 
     logOperation("task-category.delete", { ...summary, categoryId: id, outcome: "success" });

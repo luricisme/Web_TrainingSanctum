@@ -5,8 +5,11 @@ import {
   createTaskCategorySchema,
   nextClassColor,
   parseMusicTrack,
+  toLocalDate,
 } from "@training-sanctum/domain";
 import { requirePlannerSession } from "@/lib/planner-sessions";
+import { runningSeriesWhere } from "@/lib/planner-series";
+import { userTimezone } from "@/lib/planner-tasks";
 import { isUniqueViolation } from "@/lib/prisma-errors";
 import { fail, ok, readJson, validationFailure } from "@/lib/api-response";
 
@@ -20,6 +23,7 @@ export async function GET(request: Request): Promise<Response> {
   if (result.response) return result.response;
   const userId = result.session.user.id;
 
+  const today = toLocalDate(new Date(), await userTimezone(userId));
   const rows = await prisma.taskCategory.findMany({
     where: { userId },
     orderBy: { createdAt: "asc" },
@@ -28,7 +32,7 @@ export async function GET(request: Request): Promise<Response> {
       name: true,
       color: true,
       musicTrack: true,
-      _count: { select: { tasks: true } },
+      _count: { select: { tasks: true, series: { where: runningSeriesWhere(today) } } },
     },
   });
   const data: TaskCategorySummary[] = rows.map((c) => ({
@@ -36,6 +40,7 @@ export async function GET(request: Request): Promise<Response> {
     name: c.name,
     color: c.color,
     taskCount: c._count.tasks,
+    seriesCount: c._count.series,
     musicTrack: parseMusicTrack(c.musicTrack),
   }));
   return ok(data);
@@ -74,6 +79,7 @@ export async function POST(request: Request): Promise<Response> {
       name: created.name,
       color: created.color,
       taskCount: 0,
+      seriesCount: 0,
       musicTrack: parseMusicTrack(created.musicTrack),
     };
     return ok(data, 201);

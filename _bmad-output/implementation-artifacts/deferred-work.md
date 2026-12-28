@@ -251,3 +251,7 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-planner-kanban-board.md`
   summary: Stop `tests/api/admin-disable.spec.ts` from breaking other API specs that run in parallel.
   evidence: Its "last enabled admin" test disables every other admin, including the shared one, so parallel logins fail at random (3 failures in a full run; both affected files pass with `--workers=1`). The file is unchanged by this story.
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-8-5-repeating-tasks.md`
+  summary: Test that a focus session started during a "this and following" change keeps its Task.
+  evidence: `endSeries` locks the series' Tasks before deleting the open ones so a starting session is seen, but no test holds a session transaction open meanwhile; removing the lock fails no test.

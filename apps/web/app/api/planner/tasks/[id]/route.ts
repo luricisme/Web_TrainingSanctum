@@ -1,8 +1,9 @@
 import { prisma, Prisma } from "@training-sanctum/db";
-import { formatLocalTime, updateTaskSchema } from "@training-sanctum/domain";
+import { formatLocalTime, taskScopeSchema, updateTaskSchema } from "@training-sanctum/domain";
 import { requirePlannerSession, toSessionSummary } from "@/lib/planner-sessions";
 import { logOperation } from "@/lib/log";
-import { fail, ok, readJson, validationFailure } from "@/lib/api-response";
+import { HttpError, fail, ok, readJson, validationFailure } from "@/lib/api-response";
+import { deleteTask, updateFollowing } from "@/lib/planner-series";
 import {
   ownsCategory,
   startAtFor,
@@ -14,6 +15,20 @@ import {
 type Context = { params: Promise<{ id: string }> };
 
 const notFound = () => fail(404, "NOT_FOUND", "Task not found.");
+
+/** Logs why a series change did not happen (AD-11: nothing was saved) and answers with it. */
+function seriesFailure(operation: string, taskId: string, error: unknown, message: string): Response {
+  if (error instanceof HttpError) {
+    logOperation(operation, { taskId, outcome: `rejected:${error.status}` });
+    return error.toResponse();
+  }
+  logOperation(operation, {
+    taskId,
+    outcome: "failed",
+    error: error instanceof Error ? error.message : String(error),
+  });
+  return fail(500, "INTERNAL_ERROR", message);
+}
 
 export async function PATCH(request: Request, { params }: Context): Promise<Response> {
   const result = await requirePlannerSession(request);
@@ -62,6 +77,19 @@ export async function PATCH(request: Request, { params }: Context): Promise<Resp
     if (data.localDay.getTime() !== existing.localDay.getTime()) data.sortOrder = null;
   }
 
+  if (input.scope === "following" || input.recurrence !== undefined) {
+    const operation = "planner.series.update";
+    try {
+      const { task, removed, kept } = await prisma.$transaction((tx) =>
+        updateFollowing(tx, userId, id, input, data, tz)
+      );
+      logOperation(operation, { taskId: id, seriesId: task.seriesId, removed, kept, outcome: "success" });
+      return ok(toTaskSummary(task, tz));
+    } catch (error) {
+      return seriesFailure(operation, id, error, "Could not save the task. Nothing was changed.");
+    }
+  }
+
   const updated = await prisma.task.update({ where: { id }, data, include: taskInclude });
   logOperation("planner.task.update", { taskId: id, fields: Object.keys(data) });
   return ok(toTaskSummary(updated, tz));
@@ -73,10 +101,17 @@ export async function DELETE(request: Request, { params }: Context): Promise<Res
   const userId = result.session.user.id;
   const { id } = await params;
 
-  const { count } = await prisma.task.deleteMany({ where: { id, userId } });
-  if (count === 0) return notFound();
-  logOperation("planner.task.delete", { taskId: id });
-  return ok({ id });
+  const scope = taskScopeSchema.safeParse(new URL(request.url).searchParams.get("scope") ?? undefined);
+  if (!scope.success) return fail(400, "VALIDATION_ERROR", "Choose which tasks to delete.");
+
+  const operation = "planner.task.delete";
+  try {
+    const { removed } = await prisma.$transaction((tx) => deleteTask(tx, userId, id, scope.data));
+    logOperation(operation, { taskId: id, scope: scope.data, removed, outcome: "success" });
+    return ok({ id });
+  } catch (error) {
+    return seriesFailure(operation, id, error, "Could not delete the task. Nothing was changed.");
+  }
 }
 
 /** spec-9-3: the Task and its sessions (oldest first), for the Pomodoro screen. */

@@ -76,7 +76,7 @@ FR-21: Admin user management — an admin has an Admin menu item and every norma
 
 NFR-7: Responsive navigation — every Main nav destination, including Settings and Log out, is reachable at every viewport width; below 640px a dock replaces the top bar. *(Sprint Change 2026-11-14b.)*
 
-FR-22: Task categories and tasks — a user keeps Task Categories (name, one of the five tints, optional music) and free-form Tasks (title, Category, local day, optional start time, estimate ≥ 5 min). One day at a time, mono "actual / estimate"; open Tasks on past days are overdue, shown as "N overdue" with one manual "Move all to today"; nothing moves on its own. Marking done writes one XP event, once. A Task never references flashcard content. *(Sprint Change 2026-11-16.)*
+FR-22: Task categories and tasks — a user keeps Task Categories (name, one of the five tints, optional music) and free-form Tasks (title, Category, local day, optional start time, estimate ≥ 5 min). One day at a time, mono "actual / estimate"; open Tasks on past days are overdue, shown as "N overdue" with one manual "Move all to today"; nothing moves on its own. Marking done writes one XP event, once. A Task never references flashcard content. *(Sprint Change 2026-11-16.)* A Task can repeat (presets or Custom); each occurrence is an ordinary Task, missed ones are never overdue, and edit and delete ask for "this task" or "this and following tasks". *(Sprint Change 2026-12-28.)*
 
 FR-23: Pomodoro plan and timer — from a Task the app builds a binding plan from `max(estimate − logged, 0)` and the user's settings (25 / 5 / 15 / every 4 by default): full focus sessions, breaks between, one shorter final session for the remainder (90 → 25·5·25·5·25·5·15). The server's `startedAt` is the only clock; one running session per user; expired sessions count as complete at planned length; each completed focus session is logged and earns XP; the last session ends with "Done?". *(Sprint Change 2026-11-16.)*
 
@@ -217,7 +217,7 @@ FR-18: Epic 4 - Study directions setting (per-direction learned model)
 FR-19: Epic 5 - Daily Quests (claim, skip, double penalty, settlement)
 FR-20: removed (Sprint Change 2026-11-14c)
 FR-21: Epic 7 - Administration (role, user list and levels, read-only user view, disable, reset password, delete)
-FR-22: Epic 8 - Planner: task categories, tasks per day, overdue + move to today, task-done XP (Sprint Change 2026-11-16)
+FR-22: Epic 8 - Planner: task categories, tasks per day, overdue + move to today, task-done XP (Sprint Change 2026-11-16), repeating tasks (Sprint Change 2026-12-28)
 FR-23: Epic 9 - Planner: pomodoro plan engine, server-truth sessions, pomodoro screen, focus-session XP
 FR-24: Epic 9 - Planner: bounded overrun ("+1 session" ×2) and completion
 FR-25: Epic 10 - Planner: week grid, unscheduled tray, drag to reschedule, live blocks
@@ -267,7 +267,7 @@ An admin (seeded from `ADMIN_EMAILS`, who also uses every normal feature) sees e
 ### Epic 8: Planner — Tasks & Categories
 A user reaches a **Planner** item in the nav and, on its Tasks segment, keeps free-form tasks per day with a category, an estimate and an optional start time; sees overdue tasks and moves them to today in one action; earns XP for marking a task done. *Added by Sprint Change 2026-11-16 (forge: `_bmad-output/forge/planner-module-todo-pomodoro-calendar/forged-idea.md`).*
 **FRs covered:** FR-22, FR-12 (task-done XP); FR-13/FR-14 planner section via Story 9.4
-**Implementation notes:** one additive migration (`TaskCategory`, `Task`, `XpEvent.questKind` nullable + `FOCUS_SESSION` / `TASK_DONE` reasons) deployed to Neon with the code. Planner shell with segment switcher (UX-DR25); Calendar and Pomodoro segments are placeholders until Epics 9–10. All writes under `app/api/planner/**` (AD-17). Nav e2e tests updated for five items.
+**Implementation notes:** one additive migration (`TaskCategory`, `Task`, `XpEvent.questKind` nullable + `FOCUS_SESSION` / `TASK_DONE` reasons) deployed to Neon with the code. Planner shell with segment switcher (UX-DR25); Calendar and Pomodoro segments are placeholders until Epics 9–10. All writes under `app/api/planner/**` (AD-17). Nav e2e tests updated for five items. Story 8.5 (Sprint Change 2026-12-28) adds a second additive migration (`TaskSeries`, `Task.seriesId`, `Task.seriesDay`; AD-20).
 
 ### Epic 9: Planner — Pomodoro
 A user starts a Pomodoro from a task; the app builds a binding plan from the remaining estimate, runs it on a server-truth timer, asks "Done?" at the end, allows at most two extra sessions per task, logs every focus session and awards XP for each. *Added by Sprint Change 2026-11-16.*
@@ -1339,7 +1339,7 @@ So that an account can be removed for good.
 
 ## Epic 8: Planner — Tasks & Categories
 
-A user reaches a **Planner** item in the nav and keeps free-form tasks per day with a category, an estimate and an optional start time; overdue tasks are moved to today by one manual action; marking a task done earns XP. *Added by Sprint Change 2026-11-16. Build order: 8.1 → 8.2 → 8.3 → 8.4.*
+A user reaches a **Planner** item in the nav and keeps free-form tasks per day with a category, an estimate and an optional start time; overdue tasks are moved to today by one manual action; marking a task done earns XP. *Added by Sprint Change 2026-11-16. Build order: 8.1 → 8.2 → 8.3 → 8.4 → 8.5 (added by Sprint Change 2026-12-28).*
 
 ### Story 8.1: Planner Shell and Navigation
 
@@ -1434,6 +1434,37 @@ So that nothing moves without me.
 **Given** no overdue Task
 **Then** neither strip nor button shows
 **And** nothing ever moves a Task without this action (no job, no on-open prompt); API-tested incl. a Task with logged minutes above its estimate
+
+### Story 8.5: Repeating Tasks
+
+As a user,
+I want a task to repeat on a schedule,
+So that I plan a habit once instead of adding it every day.
+
+*Added by Sprint Change 2026-12-28.*
+
+**Acceptance Criteria:**
+
+**Given** the Add or Edit task form
+**Then** a Repeat field, "Does not repeat" by default, offers the choices named after the chosen day: Daily, Weekly on {weekday}, Monthly on the {nth} {weekday} (first to fourth), Monthly on the last {weekday} (when it is the last), Annually on {date}, Every weekday (Monday to Friday), Custom…
+
+**Given** I choose Custom…
+**Then** I can set every N days, weeks, months or years; the weekdays of a weekly rule; date, nth or last weekday for a monthly rule; and an end: never, on a date, or after N occurrences; invalid values give field-level errors (AD-6)
+
+**Given** a Repeating Task
+**When** I open any day or week the rule covers
+**Then** its occurrence is there once, as an ordinary Task with its own status, logged minutes and XP (AD-20)
+
+**Given** an occurrence I missed
+**Then** it stays on its day, is not in "N overdue" and "Move all to today" leaves it
+
+**Given** an occurrence
+**When** I save an edit or delete it
+**Then** I choose "This task" or "This and following tasks"; earlier occurrences never change, a later one that is done or has logged minutes is kept, and a deleted occurrence never comes back
+
+**Given** a drag in Calendar or a move on the board
+**Then** only that occurrence changes, with no question
+**And** export, restore and Category delete carry the repeat rules; the rule logic is unit-tested in the domain; the migration is deployed to Neon with the code
 
 ## Epic 9: Planner — Pomodoro
 

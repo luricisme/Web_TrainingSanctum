@@ -73,6 +73,7 @@ model User {
   cultivationDays     CultivationDay[]
   xpEvents            XpEvent[]
   taskCategories      TaskCategory[]
+  taskSeries          TaskSeries[]
   tasks               Task[]
   pomodoroSessions    PomodoroSession[]
 
@@ -357,10 +358,43 @@ model TaskCategory {
   createdAt  DateTime   @default(now())
   updatedAt  DateTime   @updatedAt
 
-  tasks Task[]
+  tasks  Task[]
+  series TaskSeries[]
 
   @@index([userId])
   @@map("task_categories")
+}
+
+/// Story 8.5 (AD-20): a repeat rule and the values its occurrences start with.
+/// The day and week routes create the missing Tasks of the days they return;
+/// that, and every change to a series, locks this row first.
+model TaskSeries {
+  id              String       @id @default(cuid())
+  userId          String
+  user            User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  categoryId      String
+  category        TaskCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  title           String
+  /// `RecurrenceRule` (packages/domain/recurrence.ts).
+  rule            Json
+  /// The first occurrence, whether or not the rule names it.
+  startDay        DateTime     @db.Date
+  /// The last day the rule may fill; null for no end.
+  endDay          DateTime?    @db.Date
+  /// `HH:MM` wall-clock time in `User.timezone`.
+  startTime       String?
+  estimateMinutes Int
+  musicTrack      Json?
+  /// Days of deleted occurrences: never created again.
+  skippedDays     DateTime[]   @db.Date
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  tasks Task[]
+
+  @@index([userId])
+  @@index([categoryId])
+  @@map("task_series")
 }
 
 /// Epic 8: a free-form Task. Story 8.3 builds the routes and UI; the full
@@ -389,11 +423,18 @@ model Task {
   /// the day is first reordered, and again after the Task moves to another day
   /// or its `inProgress` changes.
   sortOrder       Int?
+  /// Story 8.5: the repeat rule this Task is an occurrence of.
+  seriesId        String?
+  series          TaskSeries?  @relation(fields: [seriesId], references: [id], onDelete: SetNull)
+  /// The day the rule named. It stays when the Task moves or its series is
+  /// deleted; a Task that has one is never overdue.
+  seriesDay       DateTime?    @db.Date
   createdAt       DateTime     @default(now())
   updatedAt       DateTime     @updatedAt
 
   sessions PomodoroSession[]
 
+  @@unique([seriesId, seriesDay])
   @@index([userId, localDay])
   @@index([categoryId])
   @@map("tasks")

@@ -733,3 +733,275 @@ test("starting a pomodoro moves the task to In progress without a reload", async
   await page.goBack();
   await expect.poll(cards(page, "In progress")).toContain("Focus on this");
 });
+
+test("repeat: presets follow the day, Custom stays, scope step on edit and delete", async ({ page }) => {
+  const email = await register(page);
+  const { id: userId } = await prisma.user.findUniqueOrThrow({ where: { email } });
+  await prisma.taskCategory.create({ data: { userId, name: "Study", color: "SKY" } });
+  await page.goto("/planner");
+
+  /** The current screen in both themes, at desktop width and at 390px. */
+  const shootBoth = async (name: string) => {
+    await shoot(page, `${name}-1280`);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await shoot(page, `${name}-390`);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);
+    await page.setViewportSize({ width: 1280, height: 720 });
+  };
+  const menu = async (title: string, item: string) => {
+    await page.getByRole("button", { name: `Options for ${title}` }).click();
+    await page.getByRole("menuitem", { name: item }).click();
+  };
+  const titles = () => page.getByRole("listitem").locator("p").allTextContents();
+
+  await page.getByRole("button", { name: "+ Add task" }).click();
+  const add = page.getByRole("dialog", { name: "Add task" });
+  const repeat = add.getByLabel("Repeat", { exact: true });
+  await add.getByLabel("Title").fill("Stretch");
+  await add.getByLabel("Day", { exact: true }).fill("2027-03-01");
+  await expect(repeat.locator("option:checked")).toHaveText("Does not repeat");
+  await expect(repeat.locator("option")).toHaveText([
+    "Does not repeat",
+    "Daily",
+    "Weekly on Monday",
+    "Monthly on the first Monday",
+    "Annually on 1 March",
+    "Every weekday (Monday to Friday)",
+    "Custom…",
+  ]);
+  await repeat.selectOption({ label: "Weekly on Monday" });
+  await add.getByLabel("Day", { exact: true }).fill("");
+  await add.getByRole("button", { name: "Add task" }).click();
+  await expect(add.getByText("Choose a day.")).toBeVisible();
+  await add.getByLabel("Day", { exact: true }).fill("2027-03-02");
+  await expect(repeat.locator("option:checked")).toHaveText("Weekly on Tuesday");
+
+  // Custom opens in place, on the rule chosen before it, and does not follow the day.
+  await repeat.selectOption({ label: "Custom…" });
+  await expect(add.getByRole("checkbox", { name: "Tuesday" })).toBeChecked();
+  await add.getByLabel("Day", { exact: true }).fill("2027-03-01");
+  await expect(add.getByRole("checkbox", { name: "Tuesday" })).toBeChecked();
+  await add.getByRole("checkbox", { name: "Wednesday" }).focus();
+  await page.keyboard.press("Space");
+
+  // A month or a year repeats on what names the day.
+  await add.getByLabel("Unit").selectOption({ label: "month" });
+  await expect(add.getByLabel("On", { exact: true }).locator("option")).toHaveText(["Day 1", "The first Monday"]);
+  await add.getByLabel("On", { exact: true }).selectOption({ label: "The first Monday" });
+  await shootBoth("planner-repeat-custom-month");
+  await add.getByLabel("Day", { exact: true }).fill("2027-03-31");
+  await expect(add.getByLabel("On", { exact: true }).locator("option:checked")).toHaveText("The first Monday");
+  await add.getByLabel("Day", { exact: true }).fill("2027-03-01");
+  await add.getByLabel("Unit").selectOption({ label: "year" });
+  await expect(add.getByLabel("On", { exact: true }).locator("option")).toHaveText(["1 March"]);
+  await add.getByLabel("Unit").selectOption({ label: "week" });
+  for (const day of ["Mon", "Tue", "Wed"]) await add.getByText(day, { exact: true }).click();
+  await expect(add.getByRole("checkbox", { checked: true })).toHaveCount(2);
+
+  await add.getByLabel("Every").fill("0");
+  await add.getByLabel("Ends").selectOption({ label: "After" });
+  await add.getByLabel("Times").fill("5");
+  await add.getByRole("button", { name: "Add task" }).click();
+  await expect(add.getByText("Repeat every 1 to 99.")).toBeVisible();
+  await shootBoth("planner-repeat-custom-error");
+  await add.getByLabel("Every").fill("1");
+  await shootBoth("planner-repeat-custom");
+  await add.getByRole("button", { name: "Add task" }).click();
+
+  // Mon 1, Tue 2, Wed 3, Tue 9 and Wed 10 March.
+  const label = "Repeats: Weekly on Tuesday and Wednesday, until 10 March 2027";
+  await expect(page.getByRole("listitem").filter({ hasText: "Stretch" })).toContainText(label);
+  await shootBoth("planner-repeat-card");
+  await page.getByRole("button", { name: "Next day" }).click();
+  await expect.poll(titles).toEqual(["Stretch"]);
+
+  // Edit this one only: the default.
+  await menu("Stretch", "Edit");
+  const edit = page.getByRole("dialog", { name: "Edit task" });
+  await expect(edit.getByLabel("Repeat", { exact: true }).locator("option:checked")).toHaveText("Custom…");
+  await expect(edit.getByLabel("End date")).toHaveValue("2027-03-10");
+  await edit.getByLabel("Title").fill("Stretch more");
+  await edit.getByRole("button", { name: "Save" }).click();
+  await expect(edit.getByRole("radio", { name: "This task" })).toBeFocused();
+  await expect(edit.getByRole("radio", { name: "This task" })).toBeChecked();
+  await edit.getByRole("button", { name: "Save" }).click();
+  await expect.poll(titles).toEqual(["Stretch more"]);
+  await page.getByRole("button", { name: "Next day" }).click();
+  await expect.poll(titles).toEqual(["Stretch"]);
+
+  // This and following, by keyboard.
+  await menu("Stretch", "Edit");
+  await edit.getByLabel("Title").fill("Stretch longer");
+  await page.keyboard.press("Enter");
+  await expect(edit.getByRole("radio", { name: "This task" })).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(edit.getByRole("radio", { name: "This and following tasks" })).toBeChecked();
+  await shootBoth("planner-repeat-scope");
+  await page.keyboard.press("Enter");
+  await expect.poll(titles).toEqual(["Stretch longer"]);
+
+  // The calendar says it too.
+  const weekOf = (start: string) =>
+    page.evaluate(
+      async (day) =>
+        (await (await fetch(`/api/planner/tasks/week?start=${day}`)).json()).data
+          .map((t: { localDay: string; title: string }) => `${t.localDay} ${t.title}`)
+          .sort(),
+      start
+    );
+  expect(await weekOf("2027-03-08")).toEqual(["2027-03-09 Stretch longer", "2027-03-10 Stretch longer"]);
+
+  // A changed Repeat field says what it does and asks nothing.
+  await menu("Stretch longer", "Edit");
+  await edit.getByLabel("Repeat", { exact: true }).selectOption({ label: "Daily" });
+  await expect(edit.getByText("Later open tasks will be replaced.")).toBeVisible();
+  await edit.getByRole("button", { name: "Save" }).click();
+  await expect(edit).toHaveCount(0);
+  expect(await weekOf("2027-03-08")).toHaveLength(7);
+
+  // Changing only the day of a preset still asks; the following ones move with it.
+  await menu("Stretch longer", "Edit");
+  await edit.getByLabel("Repeat", { exact: true }).selectOption({ label: "Weekly on Wednesday" });
+  await edit.getByRole("button", { name: "Save" }).click();
+  await expect(edit).toHaveCount(0);
+  await menu("Stretch longer", "Edit");
+  await edit.getByLabel("Day", { exact: true }).fill("2027-03-04");
+  await expect(edit.getByLabel("Repeat", { exact: true }).locator("option:checked")).toHaveText("Weekly on Thursday");
+  await edit.getByRole("button", { name: "Save" }).click();
+  await edit.getByRole("radio", { name: "This and following tasks" }).check();
+  await edit.getByRole("button", { name: "Save" }).click();
+  await expect(edit).toHaveCount(0);
+  expect(await weekOf("2027-03-08")).toEqual(["2027-03-11 Stretch longer"]);
+
+  await menu("Stretch longer", "Delete");
+  const del = page.getByRole("dialog", { name: "Delete task" });
+  await expect(del.getByRole("radio", { name: "This task" })).toBeChecked();
+  await del.getByRole("radio", { name: "This and following tasks" }).check();
+  await shootBoth("planner-repeat-delete");
+  await del.getByRole("button", { name: "Delete tasks" }).click();
+  await expect.poll(titles).toEqual([]);
+  expect(await weekOf("2027-03-08")).toEqual([]);
+  expect(await weekOf("2027-03-01")).toHaveLength(2);
+
+  // A Custom monthly rule that ends on a date.
+  await page.getByRole("button", { name: "+ Add task" }).click();
+  await add.getByLabel("Title").fill("Pay rent");
+  await add.getByLabel("Day", { exact: true }).fill("2027-03-01");
+  await repeat.selectOption({ label: "Custom…" });
+  await add.getByLabel("Unit").selectOption({ label: "month" });
+  await add.getByLabel("On", { exact: true }).selectOption({ label: "The first Monday" });
+  await add.getByLabel("Ends").selectOption({ label: "On a date" });
+  await add.getByLabel("End date").fill("2027-05-31");
+  await add.getByRole("button", { name: "Add task" }).click();
+  const rent = page.getByRole("listitem").filter({ hasText: "Pay rent" });
+  await expect(rent).toContainText("Repeats: Monthly on the first Monday, until 31 May 2027");
+  expect(await weekOf("2027-04-05")).toEqual(["2027-04-05 Pay rent"]);
+
+  // A day past that end is refused after the scope step, back in the form.
+  await menu("Pay rent", "Edit");
+  await edit.getByLabel("Day", { exact: true }).fill("2027-06-07");
+  await edit.getByRole("button", { name: "Save" }).click();
+  await edit.getByRole("radio", { name: "This and following tasks" }).check();
+  await edit.getByRole("button", { name: "Save" }).click();
+  await expect(edit.locator("#task-recurrence-error")).toHaveText("The end date must be on or after the task's day.");
+  await edit.getByLabel("Day", { exact: true }).fill("2027-03-01");
+
+  await edit.getByLabel("Repeat", { exact: true }).selectOption({ label: "Does not repeat" });
+  await expect(edit.getByText("Later open tasks will be removed.")).toBeVisible();
+  await edit.getByRole("button", { name: "Save" }).click();
+  await expect(edit).toHaveCount(0);
+  await expect(rent).toBeVisible();
+  await expect(rent).not.toContainText("Repeats:");
+  expect(await weekOf("2027-04-05")).toEqual([]);
+
+  // On a new day that is both the fourth and the last Monday, the other monthly preset is a change.
+  await menu("Pay rent", "Edit");
+  await edit.getByLabel("Repeat", { exact: true }).selectOption({ label: "Monthly on the first Monday" });
+  await edit.getByRole("button", { name: "Save" }).click();
+  await expect(edit).toHaveCount(0);
+  await menu("Pay rent", "Edit");
+  await edit.getByLabel("Day", { exact: true }).fill("2027-02-22");
+  await edit.getByLabel("Repeat", { exact: true }).selectOption({ label: "Monthly on the last Monday" });
+  await edit.getByRole("button", { name: "Save" }).click();
+  await expect(edit).toHaveCount(0);
+  await expect(rent).toContainText("Repeats: Monthly on the last Monday");
+});
+
+test("repeat: a Category with only a running rule offers move and delete", async ({ page }) => {
+  const email = await register(page);
+  const { id: userId } = await prisma.user.findUniqueOrThrow({ where: { email } });
+  const study = await prisma.taskCategory.create({ data: { userId, name: "Study", color: "SKY" } });
+  const other = await prisma.taskCategory.create({ data: { userId, name: "Other", color: "MINT" } });
+  await prisma.taskSeries.create({
+    data: {
+      userId,
+      categoryId: study.id,
+      title: "Stretch",
+      estimateMinutes: 10,
+      rule: { freq: "DAILY", interval: 1 },
+      // Tomorrow or later in every timezone, so the board creates no Task yet.
+      startDay: new Date(new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10)),
+    },
+  });
+  await page.goto("/planner");
+  await page.getByRole("button", { name: "Categories" }).click();
+  await page.getByRole("button", { name: "Options for Study" }).click();
+  await page.getByRole("menuitem", { name: "Delete" }).click();
+  const dialog = page.getByRole("dialog", { name: "Delete Study" });
+  await expect(dialog.getByText("This category has 1 repeat rule.")).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Delete tasks too" })).toBeVisible();
+  await dialog.getByRole("button", { name: "Move tasks and delete category" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Options for Study" })).toHaveCount(0);
+  expect((await prisma.taskSeries.findFirstOrThrow({ where: { userId } })).categoryId).toBe(other.id);
+});
+
+test("repeat: the calendar labels a repeating block and chip, and a one-off asks nothing", async ({ page }) => {
+  const email = await register(page);
+  const { id: userId } = await prisma.user.findUniqueOrThrow({ where: { email } });
+  const category = await prisma.taskCategory.create({ data: { userId, name: "Study", color: "SKY" } });
+  await page.goto("/planner");
+  await page.evaluate(async (categoryId) => {
+    const d = new Date();
+    const pad = (n: number) => String(n).padStart(2, "0");
+    const localDay = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    const recurrence = { rule: { freq: "DAILY", interval: 1 } };
+    for (const extra of [
+      { title: "Read", startTime: "08:00", estimateMinutes: 90, recurrence },
+      { title: "Stretch", estimateMinutes: 10, recurrence },
+      { title: "Call home", estimateMinutes: 10 },
+    ]) {
+      await fetch("/api/planner/tasks", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ categoryId, localDay, ...extra }),
+      });
+    }
+  }, category.id);
+  await page.reload();
+
+  await page.getByRole("button", { name: "Options for Call home" }).click();
+  await page.getByRole("menuitem", { name: "Edit" }).click();
+  const edit = page.getByRole("dialog", { name: "Edit task" });
+  await edit.getByLabel("Title").fill("Call mum");
+  await edit.getByRole("button", { name: "Save" }).click();
+  await expect(edit).toHaveCount(0);
+  await page.getByRole("button", { name: "Options for Call mum" }).click();
+  await page.getByRole("menuitem", { name: "Delete" }).click();
+  await expect(page.getByRole("dialog", { name: "Delete task" }).getByRole("radio")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  await page.getByRole("button", { name: "Categories" }).click();
+  await page.getByRole("button", { name: "Options for Study" }).click();
+  await page.getByRole("menuitem", { name: "Delete" }).click();
+  await expect(page.getByText("This category has 3 tasks and 2 repeat rules.")).toBeVisible();
+  await shoot(page, "planner-repeat-category-delete");
+
+  await page.goto("/planner/calendar");
+  await expect(page.getByRole("group", { name: /^Read, .* 08:00 to .*, repeats: Daily$/ }).first()).toBeVisible();
+  await expect(page.getByRole("group", { name: /^Stretch, .*no start time.*, repeats: Daily$/ }).first()).toBeVisible();
+  await expect(page.getByRole("group", { name: /^Call mum, .*Study$/ })).toBeVisible();
+  await shoot(page, "planner-repeat-calendar-1280");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await shoot(page, "planner-repeat-calendar-390");
+});

@@ -14,15 +14,17 @@ import {
   overlineClass,
 } from "@/app/components/ui";
 import { Modal } from "../classes/modal";
+import { pluralize } from "../classes/ui";
 import { PLANNER_CATEGORIES_KEY } from "./categories-key";
+import { PLANNER_OVERDUE_KEY, PLANNER_TASKS_KEY, PLANNER_WEEK_KEY } from "./tasks-key";
 
 type DeleteBody = { mode: "move"; targetId: string } | { mode: "delete" } | undefined;
 
 /**
  * Category-delete modal (EXPERIENCE.md): with Tasks, "Move tasks to ..." with
  * a Category picker is the primary action and "Delete tasks too" the danger
- * one; with no other Category only the danger action is offered; with no
- * Tasks the Category deletes after a plain confirmation.
+ * one, both reaching its running repeat rules; with no other Category only the
+ * danger action is offered; with no Tasks and no running rule the Category deletes after a plain confirmation.
  */
 export function DeleteCategoryModal({
   target,
@@ -44,6 +46,9 @@ export function DeleteCategoryModal({
         json: body ?? {},
       }),
     onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: PLANNER_TASKS_KEY });
+      void queryClient.invalidateQueries({ queryKey: PLANNER_WEEK_KEY });
+      void queryClient.invalidateQueries({ queryKey: PLANNER_OVERDUE_KEY });
       void queryClient.invalidateQueries({ queryKey: PLANNER_CATEGORIES_KEY });
       onClose();
     },
@@ -54,8 +59,14 @@ export function DeleteCategoryModal({
     },
   });
 
-  const tasks = target.taskCount;
-  const taskText = tasks === 1 ? "1 task" : `${tasks} tasks`;
+  const { taskCount, seriesCount } = target;
+  const empty = taskCount + seriesCount === 0;
+  const contents = [
+    taskCount > 0 ? pluralize(taskCount, "task") : null,
+    seriesCount > 0 ? pluralize(seriesCount, "repeat rule") : null,
+  ]
+    .filter(Boolean)
+    .join(" and ");
 
   return (
     <Modal
@@ -64,7 +75,7 @@ export function DeleteCategoryModal({
         if (!remove.isPending) onClose();
       }}
     >
-      {tasks === 0 ? (
+      {empty ? (
         <>
           <p className="text-body text-foreground-secondary">This category has no tasks.</p>
           <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
@@ -86,7 +97,7 @@ export function DeleteCategoryModal({
         </>
       ) : (
         <>
-          <p className="text-body text-foreground-secondary">This category has {taskText}.</p>
+          <p className="text-body text-foreground-secondary">This category has {contents}.</p>
 
           {others.length > 0 ? (
             <section className="mt-6 flex flex-col gap-3">
@@ -159,7 +170,7 @@ export function DeleteCategoryModal({
           </div>
         </>
       )}
-      {tasks === 0 && error ? (
+      {empty && error ? (
         <p role="alert" className={`mt-6 ${fieldErrorClass}`}>
           {error}
         </p>

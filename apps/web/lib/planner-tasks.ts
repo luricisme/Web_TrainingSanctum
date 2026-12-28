@@ -1,6 +1,7 @@
 import { prisma, type Prisma } from "@training-sanctum/db";
 import {
   type PomodoroSettings,
+  type RecurrenceRule,
   type TaskSummary,
   type WeekTaskSummary,
   blockMinutes,
@@ -11,6 +12,7 @@ import {
 
 export const taskInclude = {
   category: { select: { id: true, name: true, color: true } },
+  series: { select: { rule: true, endDay: true } },
 } satisfies Prisma.TaskInclude;
 
 export type TaskRow = Prisma.TaskGetPayload<{ include: typeof taskInclude }>;
@@ -25,18 +27,26 @@ export const weekTaskInclude = {
 
 export type WeekTaskRow = Prisma.TaskGetPayload<{ include: typeof weekTaskInclude }>;
 
+/** A `@db.Date` value for a `YYYY-MM-DD` day, and back. */
+export const toDate = (day: string) => new Date(`${day}T00:00:00.000Z`);
+export const toDay = (date: Date) => date.toISOString().slice(0, 10);
+
 export function toTaskSummary(row: TaskRow, timeZone: string): TaskSummary {
   return {
     id: row.id,
     title: row.title,
     category: row.category,
-    localDay: row.localDay.toISOString().slice(0, 10),
+    localDay: toDay(row.localDay),
     startTime: row.startAt ? formatLocalTime(row.startAt, timeZone) : null,
     estimateMinutes: row.estimateMinutes,
     loggedMinutes: row.loggedMinutes,
     done: row.done,
     inProgress: row.inProgress,
     musicTrack: parseMusicTrack(row.musicTrack),
+    recurrence: row.series && {
+      rule: row.series.rule as RecurrenceRule,
+      endDay: row.series.endDay && toDay(row.series.endDay),
+    },
   };
 }
 
@@ -62,7 +72,7 @@ export function toCalendarTask(
 export function startAtFor(day: string, time: string | null, timeZone: string): Date | null {
   if (!time) return null;
   const [h, m] = time.split(":").map(Number);
-  return localDateTimeToInstant(new Date(`${day}T00:00:00.000Z`), h!, m!, timeZone);
+  return localDateTimeToInstant(toDate(day), h!, m!, timeZone);
 }
 
 export async function userTimezone(userId: string): Promise<string> {
@@ -73,9 +83,9 @@ export async function userTimezone(userId: string): Promise<string> {
   return u.timezone;
 }
 
-/** Open Tasks of the user on a day before `today` (a `toLocalDate` value). */
+/** Open Tasks of the user on a day before `today` (a `toLocalDate` value). A missed occurrence never counts. */
 export function overdueWhere(userId: string, today: Date): Prisma.TaskWhereInput {
-  return { userId, done: false, localDay: { lt: today } };
+  return { userId, done: false, seriesDay: null, localDay: { lt: today } };
 }
 
 /** True when the Category exists and belongs to the user. */

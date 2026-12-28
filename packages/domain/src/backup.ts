@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { pomodoroSettingsSchema } from "./pomodoro";
 import { musicTrackSchema } from "./music";
+import { recurrenceRuleSchema } from "./recurrence";
 
 /** Story 5.2: one shared shape for the backup file (export now, restore in 5.3, view in 7.3). */
 export const BACKUP_VERSION = 1;
@@ -52,10 +53,31 @@ export const backupPlannerSchema = z.object({
       updatedAt: isoTimestamp,
     })
   ),
+  /** Spec 8-5: repeat rules; older files have none. */
+  series: z
+    .array(
+      z.object({
+        id,
+        categoryId: id,
+        title: z.string(),
+        rule: recurrenceRuleSchema,
+        startDay: localDay,
+        endDay: localDay.nullable(),
+        startTime: z.iso.time({ precision: -1 }).nullable(),
+        estimateMinutes: z.number().int(),
+        musicTrack: musicTrackSchema.nullable(),
+        skippedDays: z.array(localDay),
+        createdAt: isoTimestamp,
+        updatedAt: isoTimestamp,
+      })
+    )
+    .default([]),
   tasks: z.array(
     z.object({
       id,
       categoryId: id,
+      seriesId: id.nullable().default(null),
+      seriesDay: localDay.nullable().default(null),
       title: z.string(),
       localDay,
       startAt: isoTimestamp.nullable(),
